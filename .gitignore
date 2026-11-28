@@ -1,3 +1,18 @@
 
 
 .idea/
+
+# Course project hygiene
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+.memory_agent/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+*.pptx
