@@ -1,0 +1,7 @@
+# 企业合同风险初审 Skill —— 依赖清单
+# 安装：pip install -r requirements.txt
+deepagents==0.6.12
+langchain-openai>=0.2.0,<1.0
+langchain-mcp-adapters>=0.3,<0.4
+mcp>=1.28,<2
+python-dotenv>=1.0
