@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="YF7sD1TqSDIg5lYhVaWK99">
+<head data-page-node-id="zjJ5qXGAJB2IXHWCxSGHHf">
+<meta charset="UTF-8" data-page-node-id="XEbxMJdNF2rTBA3rRA2Gt4">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="oVdXpa3qGsPXNE89pdIYuN">
+<title>③ 递归切分 · Recursive Chunking</title>
+<style>
+  :root{
+    --ink:#1a1d21; --ink2:#5b6470; --ink3:#8b95a3;
+    --bg:#f4f6f9; --card:#fff; --line:#e6e9ef;
+    --brand:#003366; --red:#e5484d; --redbg:#ffe1e2; --redink:#b4232a;
+    --ok:#1a7f52; --okbg:#e3f5ec; --amber:#c2701a; --amberbg:#fdeed9;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:36px 24px 64px;}
+
+  header{margin-bottom:26px;}
+  .eyebrow{font-size:12px;letter-spacing:1.6px;color:var(--ink3);font-weight:600;margin-bottom:10px;}
+  h1{font-size:27px;margin:0 0 10px;letter-spacing:-.3px;color:var(--brand);font-weight:700;}
+  h1 .en{font-size:14px;font-weight:500;color:var(--ink3);letter-spacing:.2px;margin-left:8px;}
+  .lede{margin:0 0 14px;color:var(--ink2);font-size:14.5px;max-width:780px;}
+  .tags{display:flex;gap:8px;flex-wrap:wrap;}
+  .tag{font-size:12px;padding:3px 10px;border-radius:20px;background:#eaeef4;color:#4a5566;font-weight:500;}
+  .tag.on{background:#e2ecf7;color:var(--brand);}
+  .tag.good{background:var(--okbg);color:var(--ok);}
+  .tag.warn{background:var(--redbg);color:var(--redink);}
+
+  .card{
+    background:var(--card);border-radius:14px;padding:22px 24px;
+    box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px -12px rgba(16,24,40,.14);
+    margin-bottom:18px;
+  }
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:4px;}
+  h2{font-size:15px;margin:0;font-weight:600;color:var(--ink);letter-spacing:.1px;}
+  .hint{font-size:12.5px;color:var(--ink3);margin:6px 0 0;line-height:1.75;}
+  .hint b{color:var(--ink2);}
+
+  .ctrl-row label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--ink2);margin-bottom:8px;}
+  .ctrl-row label b{font-size:15px;color:var(--brand);font-variant-numeric:tabular-nums;font-weight:700;}
+  .ctrl-row label b i{font-style:normal;font-size:11.5px;color:var(--ink3);font-weight:500;}
+  input[type=range]{width:100%;accent-color:var(--brand);height:22px;cursor:pointer;margin:0;}
+
+  /* ---------- 分隔符优先级链 ---------- */
+  .chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);}
+  .chain-label{font-size:12.5px;color:var(--ink3);margin-right:4px;}
+  .chain-item{
+    font-size:12.5px;padding:5px 11px;border-radius:8px;background:#f4f7fb;
+    color:#5b6a7c;border:1px solid #e8eef5;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  .chain-item i{font-style:normal;font-size:10.5px;margin-left:6px;opacity:.9;}
+  .chain-item.used{background:#e2ecf7;border-color:#9dbbdc;color:var(--brand);font-weight:700;}
+  .chain-item.noop{background:var(--amberbg);border-color:#eccb9a;color:var(--amber);font-weight:600;}
+  .chain-item.untouched{opacity:.62;}
+  .chain-arw{color:#c3ccd8;font-size:11px;}
+  .chain-last{
+    font-size:12.5px;padding:5px 11px;border-radius:8px;background:#f7f9fb;
+    color:#7d8794;border:1px dashed #dde3ea;
+  }
+  .chain-last.on{background:var(--redbg);border-color:#f0b6b8;color:var(--redink);font-weight:700;}
+
+  /* ---------- 播放控制 ---------- */
+  .playbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);}
+  .pbtn{
+    font:inherit;font-size:12.5px;font-weight:600;padding:6px 16px;border-radius:8px;
+    border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer;
+    transition:background .15s ease,border-color .15s ease;
+  }
+  .pbtn:hover{background:#014f92;border-color:#014f92;}
+  .pbtn.ghost{background:#fff;color:var(--ink2);border-color:#dfe4ec;}
+  .pbtn.ghost:hover{background:#f6f8fb;}
+  .playbar input[type=range]{flex:1;min-width:140px;height:18px;}
+  .pcount{font-size:12.5px;color:var(--ink3);font-variant-numeric:tabular-nums;min-width:64px;text-align:right;}
+
+  .narr{
+    margin:12px 0 0;font-size:13px;line-height:1.8;color:#2f3a47;
+    background:#f6f9fc;border-left:3px solid #9dbbdc;border-radius:0 8px 8px 0;
+    padding:10px 14px;min-height:52px;
+  }
+  .narr b{color:var(--brand);font-variant-numeric:tabular-nums;}
+  .narr .ok{color:var(--ok);font-weight:600;}
+  .narr .warn{color:var(--amber);font-weight:600;}
+  .narr .bad{color:var(--redink);font-weight:600;}
+
+  /* ---------- 原文对照 ---------- */
+  .source{margin-top:16px;padding:14px 16px;background:#fbfcfe;border:1px solid #eef1f6;border-radius:10px;}
+  .source-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;}
+  .source-head h3{font-size:13.5px;margin:0;font-weight:600;color:var(--ink);letter-spacing:.1px;}
+  .source-head .hint{margin:0;}
+  .source-body{
+    font-size:13.5px;line-height:1.9;color:#333d48;
+    white-space:pre-wrap;word-break:break-word;
+  }
+  .source-body mark{
+    background:#cfe3f8;color:#0b3d6e;font-weight:600;
+    padding:0 2px;border-radius:4px;
+    box-decoration-break:clone;-webkit-box-decoration-break:clone;
+  }
+
+  /* ---------- 递归树 ---------- */
+  .tree{margin-top:16px;}
+  .node{position:relative;}
+  .kids{margin-left:15px;border-left:1px dashed #d3dce7;position:relative;}
+  .kids::before{
+    content:"";position:absolute;left:-5px;top:0;
+    border-left:4.5px solid transparent;border-right:4.5px solid transparent;
+    border-top:5px solid #bcc9d8;
+  }
+  .nrow{
+    position:relative;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) 132px 50px 132px 84px;
+    gap:9px;align-items:center;
+    padding:5px 8px 5px 10px;border-radius:8px;
+    transition:opacity .3s ease,transform .3s ease,background .15s ease;
+  }
+  .kids > .node > .nrow::before{
+    content:"";position:absolute;left:-15px;top:50%;width:15px;height:1px;background:#d3dce7;
+  }
+  .nrow:hover{background:#f3f7fb;}
+  .nrow.cur{background:#e7f1fc;box-shadow:inset 0 0 0 1.5px #8fb6dd;}
+  .nrow.hl{background:#dceafb;box-shadow:inset 0 0 0 1.5px #6d9fd0;}
+  .nrow.hide{opacity:0;transform:translateY(-6px);pointer-events:none;}
+
+  .ntext{color:#39424e;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ntext em{font-style:normal;border-radius:3px;padding:0 2.5px;font-weight:700;}
+  .ntext em.ok{background:#d3eedf;color:#0f6a45;}
+  .ntext em.bad{background:#ffdbdc;color:#a81d24;}
+
+  .nbar{position:relative;height:11px;background:#eef2f7;border-radius:6px;}
+  .nbar i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;}
+  .nbar i.ok{background:linear-gradient(90deg,#63c79b,#1a7f52);}
+  .nbar i.warn{background:linear-gradient(90deg,#f3b96a,#e08a1e);}
+  .nbar i.bad{background:repeating-linear-gradient(45deg,#f08b8d 0 4px,#e5484d 4px 8px);}
+  .nbar u{position:absolute;top:-3px;bottom:-3px;width:0;border-left:2px dashed #5f6f80;text-decoration:none;}
+
+  .thead{
+    display:grid;grid-template-columns:minmax(0,1fr) 132px 50px 132px 84px;
+    gap:9px;align-items:end;padding:0 8px 6px 10px;
+    font-size:11px;color:var(--ink3);border-bottom:1px solid var(--line);margin-bottom:6px;
+  }
+  .thead .r{text-align:right;}
+
+  .nlen{font-size:11.5px;color:var(--ink2);text-align:right;font-variant-numeric:tabular-nums;}
+  .nsep{
+    font-size:11px;padding:1px 7px;border-radius:20px;text-align:center;
+    background:#eef3f9;color:#55677a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .nsep.warn{background:var(--amberbg);color:var(--amber);}
+  .nsep.bad{background:var(--redbg);color:var(--redink);}
+  .nstat{font-size:11px;text-align:right;white-space:nowrap;font-weight:700;}
+  .nstat.ok{color:var(--ok);}
+  .nstat.warn{color:var(--amber);}
+  .nstat.bad{color:var(--redink);}
+
+  .legend{font-size:12px;color:var(--ink2);display:flex;gap:14px;align-items:center;flex-wrap:wrap;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .sw{width:14px;height:11px;border-radius:3px;display:inline-block;flex:0 0 auto;}
+
+  /* ---------- 块卡片 ---------- */
+  .chunklist{display:flex;gap:10px;overflow-x:auto;padding:18px 2px 8px;scrollbar-width:thin;}
+  .chunklist::-webkit-scrollbar{height:8px;}
+  .chunklist::-webkit-scrollbar-thumb{background:#cfd6e0;border-radius:8px;}
+  .chunk{
+    flex:0 0 132px;width:132px;border-radius:10px;
+    border:1px solid var(--c2,#ccd);background:#fff;overflow:hidden;
+    display:flex;flex-direction:column;transition:box-shadow .15s ease;
+  }
+  .chunk.hl{box-shadow:0 0 0 2px rgba(0,51,102,.42),0 8px 18px -8px rgba(16,24,40,.32);}
+  .chunk-h{
+    background:var(--c1,#eef);padding:6px 10px;font-size:11.5px;
+    display:flex;justify-content:space-between;align-items:center;
+    color:#33414f;font-weight:600;
+  }
+  .chunk-h .cchip{width:9px;height:9px;border-radius:2px;display:inline-block;margin-right:6px;}
+  .chunk-h .len{font-weight:500;color:#5a6673;font-variant-numeric:tabular-nums;font-size:11px;}
+  .chunk-b{padding:9px 10px;font-size:12px;line-height:1.85;color:#2a3138;flex:1;min-height:86px;word-break:break-all;}
+  .chunk-f{
+    font-size:10.5px;padding:5px 10px;border-top:1px dashed var(--line);
+    color:var(--ok);background:#f6fcf9;
+  }
+  .chunk-f.bad{color:var(--redink);background:#fff7f7;}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+  .stat{background:#f8fafc;border-radius:10px;padding:14px 16px;border:1px solid #eef1f6;}
+  .stat .k{font-size:12px;color:var(--ink3);margin-bottom:5px;}
+  .stat .v{font-size:23px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums;line-height:1.2;}
+  .stat .v small{font-size:12.5px;font-weight:500;color:var(--ink3);margin-left:2px;}
+  .stat .sub{font-size:11.5px;color:var(--ink3);margin-top:3px;}
+  .stat.warn .v{color:var(--red);}
+  .stat.good .v{color:var(--ok);}
+
+  /* ---------- 切点质量对照 ---------- */
+  .cmp-row{display:grid;grid-template-columns:104px 1fr 126px;gap:12px;align-items:center;margin-bottom:11px;}
+  .cmp-name{font-size:12.5px;color:var(--ink2);text-align:right;line-height:1.35;}
+  .cmp-name b{color:var(--ink);font-weight:600;display:block;}
+  .cmp-track{display:flex;gap:3px;align-items:stretch;height:24px;}
+  .cp{flex-basis:0;min-width:3px;border-radius:4px;}
+  .cp.ok{background:linear-gradient(180deg,#5cc394,#1a7f52);}
+  .cp.bad{background:linear-gradient(180deg,#f08b8d,#d2383e);}
+  .cmp-val{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink2);}
+  .cmp-val b{font-weight:700;}
+  .cmp-val b.zero{color:var(--ok);}
+  .cmp-val b.some{color:var(--redink);}
+
+  footer{margin-top:26px;font-size:12.5px;color:var(--ink3);line-height:1.9;}
+  footer b{color:var(--ink2);font-weight:600;}
+
+  @media (max-width:760px){
+    .wrap{padding:24px 16px 48px;}
+    .stats{grid-template-columns:1fr 1fr;}
+    .nrow{grid-template-columns:minmax(0,1fr) 84px 44px 80px;gap:7px;}
+    .nrow .nsep{display:none;}
+    .thead{display:none;}
+    .cmp-row{grid-template-columns:78px 1fr 96px;}
+    h1{font-size:22px;} h1 .en{display:block;margin:4px 0 0;}
+  }
+</style>
+</head>
+<body data-page-node-id="wohnA4yp9wW5FfJgSBUg9f">
+<div class="wrap" data-page-node-id="Q6AGOOCo5GMw66cPQcsvHC">
+
+  <header data-page-node-id="yVdxuB3XIekQD53o68zyRR">
+    <div class="eyebrow" data-page-node-id="EP1Z3mwuocZ1VSJUrQ8ka8">分块方式图鉴 · 03 / 06</div>
+    <h1 data-page-node-id="mAJ3dPpOqahAlWLJSnIGEM">递归切分<span class="en" data-page-node-id="Yzi6R91Y5NBo9xMyUonEGV">Recursive Chunking</span></h1>
+    <p class="lede" data-page-node-id="IUNwZtNGU6eKKuxUOOFque">给一个分隔符优先级列表，从最粗的边界开始试。片段不超长就留下，超长就换更细的分隔符继续切 —— 逐级降级，直到切得动为止。</p>
+    <div class="tags" data-page-node-id="cpg8VyspdtOADZYkguQCNP">
+      <span class="tag" data-page-node-id="65WcrjqQ7GCEnKckSvAxDJ">规则档</span>
+      <span class="tag" data-page-node-id="pww55i66MAcBehjBm1APVu">无需模型</span>
+      <span class="tag good" data-page-node-id="vPFQrF7XE6sk3BT3YOtBFd">块长有上界</span>
+      <span class="tag on" data-page-node-id="xROwUG0wu2jLA0Mz8H4CgE">事实标准 · 默认首选</span>
+    </div>
+  </header>
+
+  <section class="card" data-page-node-id="lL4wk0nv5SILbfgYE4rezv">
+    <div class="ctrl-row" data-page-node-id="By1QpOzojDHzx839H7z3lT">
+      <label data-page-node-id="sfLxqe45Rxry3haX0AlHek"><span data-page-node-id="GXY55auLvbVkqnIj1q7V18">块长上限 chunk_size</span><b data-page-node-id="suLpaJ7I0zyf2NT1RL2jW3"><span id="sizeVal" data-page-node-id="O6YHy7LWWHvpicttVJEvaS">34</span><i data-page-node-id="ASjDV5REySqCkw9qapll3s">字</i></b></label>
+      <input type="range" id="size" min="8" max="90" step="1" value="34" data-page-node-id="HcElHrTZWHDB6JFHHmJ4Uu">
+    </div>
+    <div class="chain" id="chain" data-page-node-id="lG7j4yn5NGGWQe7LrWu6gQ"></div>
+    <p class="hint" id="chainHint" data-page-node-id="hOhWkmhVPf0DltEi8HKbVw"></p>
+  </section>
+
+  <section class="card" data-page-node-id="DxD7ESuGpkHQEt1xaunpcX">
+    <div class="card-head" data-page-node-id="0z8StoHOZVqF0PZbRgcHMC">
+      <h2 data-page-node-id="iDc8E8SDLjCdkEOQdLO62S">递归树：从整篇开始，一层层往下切</h2>
+      <div class="legend" data-page-node-id="RUDVKkt3qYXiDxveUGJ5rk">
+        <span data-page-node-id="O3S30Ka6QBMb7VCIwyZ2na"><i class="sw" style="background:linear-gradient(90deg,#63c79b,#1a7f52)" data-page-node-id="8Cgh6T9v8ypShiOFylvGgv"></i>没越线 → 停，成块</span>
+        <span data-page-node-id="MSHRH6OcdPPCzRB3eUXy88"><i class="sw" style="background:linear-gradient(90deg,#f3b96a,#e08a1e)" data-page-node-id="RHdJHBSl59zZg2PScFOhNe"></i>越线 → 降级再切</span>
+        <span data-page-node-id="3lYVd1OiTGXtU64gItHvvP"><i class="sw" style="background:repeating-linear-gradient(45deg,#f08b8d 0 3px,#e5484d 3px 6px)" data-page-node-id="nNTgHfEBLwOoJrXuPJkv9Y"></i>硬切</span>
+      </div>
+    </div>
+    <p class="hint" data-page-node-id="t2xb7xRZSKIdeIsMmm8Ypn">每一行是一个<b data-page-node-id="DMcU2l912Ur8eEh9xRL9OV">片段</b>，缩进表示它是被上一级切出来的。横条长度 = 该片段字数，<b data-page-node-id="V8OaJT84W7neAd3LVmwy1Q">灰色虚线是块长上限</b>：越线 → 橙色，必须继续往下切；没越线 → 绿色，停在这里成为一个块。</p>
+
+    <div class="source" data-page-node-id="srcDocFull">
+      <div class="source-head" data-page-node-id="srcDocHead">
+        <h3 data-page-node-id="srcDocTitle">原始文本（含原始格式）</h3>
+        <span class="hint" data-page-node-id="srcDocHint">全文保留原始换行与段落结构；播放演示时，当前正在切分的片段会在此高亮，方便对照它在原文中的位置。</span>
+      </div>
+      <div class="source-body" id="source" data-page-node-id="srcDocBody"></div>
+    </div>
+
+    <div class="playbar" data-page-node-id="i6MRcmtR08kgmPOYdAGCdV">
+      <button class="pbtn" id="play" data-page-node-id="lF8kKHbrEZ9aGBcQGcC9cK">播放演示</button>
+      <button class="pbtn ghost" id="replay" data-page-node-id="SlcY4TrPt5h3nW4B9mWVi7">从头重播</button>
+      <input type="range" id="step" min="1" max="1" value="1" data-page-node-id="5qwRmOfaoIOPxhxg4zLcca">
+      <span class="pcount" id="pcount" data-page-node-id="fBLnQxsNDTkXNEobSElLMg">1 / 1</span>
+    </div>
+    <p class="narr" id="narr" data-page-node-id="jzEJ2NihDrWBuUNBEaByyD"></p>
+    <div class="thead" id="thead" data-page-node-id="gFbAEGYEpUpFXJY7Vbko6H"></div>
+    <div class="tree" id="tree" data-page-node-id="txgGI1ZuNjjPUHh9fNgE89"></div>
+  </section>
+
+  <section class="card" data-page-node-id="ziMBTeNZnWnYHGKjhuDqV7">
+    <div class="card-head" data-page-node-id="AENolgH3wHmZ7dykdAi6ck">
+      <h2 data-page-node-id="QpWNETle8GoqfO3BNsPjGE">最终切出来的块</h2>
+      <span class="hint" id="chunkHint" data-page-node-id="rpMXiyMsYH8Kx02IoeQTlQ"></span>
+    </div>
+    <p class="hint" data-page-node-id="9Q3hPsAAngCJnPfW4608mm">悬停任意一块，或悬停上面树里的绿色叶子，两边会互相高亮 —— 用来确认「树上的这个片段，就是最终的这一个块」。</p>
+    <div class="chunklist" id="chunklist" data-page-node-id="RLx1pmnymMvoqDfH7fQh10"></div>
+  </section>
+
+  <section class="card" data-page-node-id="ya8hEMt3uUHbCKxXw3GRaz">
+    <div class="stats" id="stats" data-page-node-id="M6FCA7A5OXw2UVO9OMgHg4"></div>
+    <div style="font-size:12.5px;color:var(--ink2);margin-bottom:12px;" data-page-node-id="ZmggMAqCgejo11GjfyqUi9">同样保证「块不超长」，两种切法的<b data-page-node-id="R6dswzIuzSYat2lXCT3Uwu">切点质量</b>对比 —— 每一小格是一个块，绿 = 首尾完整，红 = 首尾是残句：</div>
+    <div id="compare" data-page-node-id="NaHoEBabSMPNrw60oTsGzJ"></div>
+    <p class="hint" id="cmpNote" data-page-node-id="GuI5Viwv5knwI4asyimwr4"></p>
+  </section>
+
+  <footer data-page-node-id="pBniWtq99AE1kCjlKFqT8Z">
+    <b data-page-node-id="8PhqoXdJ1GYXFAguTHVDxo">一句话记住它：</b>递归切分 = 分隔符切分 + 长度上限 + 降级链。它同时拿到「块长有上界」和「切点尽量自然」这两个目标。<br data-page-node-id="85AiqFm3g204w0Uy7cTQWQ">
+    <b data-page-node-id="PalQczQTpn4uHrgAT6m6i1">「空转」是什么：</b>某一级的分隔符在本文档里根本不存在（比如中文文档里没有空格），或者只能切出一个与原片段等长的部分（比如结尾那个句号）。这一级等于白跑，直接降下一级 —— 上面对应那一行会标出「空转」。<br data-page-node-id="09AVH2Dyldr8yOpmFEbyOu">
+    <b data-page-node-id="ejDzQ2qmDDR4tWgJSCrh08">注意：</b>LangChain 的 <code data-page-node-id="h1QkU6jfoA1FsUcCrVshrF">chunk_size</code> 默认按<b data-page-node-id="O4SnolGoo3fMKYPVef5DY2">字符</b>计数（1000），不是 token。中文 1 字约合 0.6–1 token，上生产前必须把长度函数换成 token 计数。<br data-page-node-id="WOPaScDj6f1fbmEpG0o0ua">
+    <b data-page-node-id="hp1csO95zQvxWeMumFjk7H">最常见的坑：</b>分隔符列表照抄英文默认值（没有中文标点）→ 会一路降级到字符级硬切，<b data-page-node-id="K3DrmBX2ZNm6KeLgnKqWaM">等于悄悄退化成定长切分，而且不报错</b>。上面若出现「触底」，就是这个情况。
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var SEP_LABELS = ["\\n\\n", "。", "；", "，", "空格"];
+  var SEPS = ["\n\n", "。", "；", "，", " "];
+
+  var DOC = [
+    "向量检索的第一步，是把文档切分成一个个块。",
+    "块的大小直接决定检索的质量上限。如果块切得太大，无关内容会稀释掉关键信息，模型的注意力被摊薄。反过来，如果块切得太小，语义又会被边界拦腰截断，指代关系随之丢失。理想情况下，召回单元应当尽可能接近回答单元，粒度对上了，精确率和召回率才可能同时好看。",
+    "这就要求切分的时候理解文本自身的语义结构，而不是简单地按固定长度均匀分割。"
+  ];
+  var TEXT = DOC.join("\n\n");
+
+  var $ = function(id){ return document.getElementById(id); };
+  var esc = function(s){
+    return String(s).replace(/[&<>"]/g, function(m){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m];
+    });
+  };
+  function hue(i){ return (160 + i * 47) % 360; }
+  function col(i, l){ return "hsl(" + hue(i) + " 65% " + l + "%)"; }
+  function visible(s){ return s.replace(/\n/g, "¶"); }
+
+  // 判定：块首是标点（从句子中间起头）或块尾不是任何分隔符 → 残句
+  var HEAD_BAD = "，。！？；、）】」』.,;!?)]";
+  var TAIL_OK  = "\n。！？；， ";
+  function tailOK(ch){ return TAIL_OK.indexOf(ch) >= 0; }
+  function headBad(ch){ return HEAD_BAD.indexOf(ch) >= 0; }
+  function isBroken(t){
+    if (!t) return false;
+    return headBad(t[0]) || !tailOK(t[t.length - 1]);
+  }
+
+  var size = 34, root = null, steps = [], bottomed = false, chunks = [];
+  var cur = 1, playing = false, timer = null;
+
+  /* ==================== 递归切分：建成一棵树 ====================
+     返回的每个节点：
+       len        片段字数
+       fits       true = 这个片段已经不超过上限，就此打住（叶子）
+       hard       true = 分隔符用尽，按字数硬切
+       sep/sepLevel  本级实际使用的分隔符
+       skipped    被跳过的分隔符级别（不存在 → 空转）
+       children   下一级片段
+       depth      树的层数，root = 0
+       order      前序遍历序号，用于逐步播放
+  */
+  function buildTree(t, startLevel, via, offset){
+    offset = offset || 0;
+    var node = {
+      text:t, len:t.length, start:offset, end:offset + t.length,
+      children:[], sep:null, sepLevel:-1,
+      skipped:[], fits:false, hard:false, via:via || null
+    };
+
+    if (t.length <= size){ node.fits = true; return node; }
+
+    for (var L = startLevel; L < SEPS.length; L++){
+      var parts = t.split(SEPS[L]);
+      if (parts.length > 1){
+        var kids = [], starts = [], cursor = 0;
+        for (var k = 0; k < parts.length; k++){
+          var seg = parts[k] + (k < parts.length - 1 ? SEPS[L] : "");
+          if (seg.trim()){ kids.push(seg); starts.push(offset + cursor); }
+          cursor += seg.length;
+        }
+        // 只切出一个与原片段等长的部分（例如结尾那个句号）→ 等于没切，算空转
+        if (!(kids.length === 1 && kids[0] === t)){
+          node.sep = SEPS[L];
+          node.sepLevel = L;
+          for (var j = 0; j < kids.length; j++){
+            node.children.push(buildTree(kids[j], L + 1, j === 0 ? node.via : SEPS[L], starts[j]));
+          }
+          return node;
+        }
+      }
+      node.skipped.push(L);
+    }
+
+    // 分隔符全试完还是超长 → 字符级硬切（触底）
+    bottomed = true;
+    node.hard = true;
+    for (var p = 0; p < t.length; p += size){
+      var h = t.slice(p, p + size);
+      node.children.push({
+        text:h, len:h.length, start:offset + p, end:offset + p + h.length,
+        children:[], sep:null, sepLevel:-1,
+        skipped:[], fits:true, hard:true, via:null
+      });
+    }
+    return node;
+  }
+
+  function eachNode(n, fn){
+    fn(n);
+    for (var i = 0; i < n.children.length; i++) eachNode(n.children[i], fn);
+  }
+
+  function makeNarr(n){
+    if (n.fits && n.hard){
+      return "已经没有任何分隔符可用了，只能按字数硬切出这一段（<b>" + n.len + " 字</b>）—— " +
+        "<span class='bad'>第 " + (n.ci + 1) + " 块，首尾是残句</span>。";
+    }
+    if (n.fits){
+      return (n.depth === 0 ? "整篇 <b>" + n.len + " 字</b>" : "这一片 <b>" + n.len + " 字</b>") +
+        "没有超过上限 " + size + " 字，就此打住 —— <span class='ok'>成为第 " + (n.ci + 1) + " 块</span>。";
+    }
+    if (n.hard){
+      return "分隔符全部试完了，这一片 <b>" + n.len + " 字</b>仍然超长，只能<span class='bad'>按字数硬切</span>成 " +
+        n.children.length + " 段 —— 这就是「触底」。";
+    }
+
+    var pass = 0, desc = 0;
+    for (var i = 0; i < n.children.length; i++){ n.children[i].fits ? pass++ : desc++; }
+    var sk = "";
+    if (n.skipped.length){
+      sk = "先试" + n.skipped.map(function(L){ return "「" + SEP_LABELS[L] + "」"; }).join("、") +
+           "，切不动（本文档里没有，或切了等于没切）→ 空转；";
+    }
+    return (n.depth === 0 ? "整篇 <b>" + n.len + " 字</b>，超过上限 " + size + " 字。" : "这一片 <b>" + n.len + " 字</b>超长。") +
+      sk + "改用第 " + (n.sepLevel + 1) + " 级分隔符「<b>" + SEP_LABELS[n.sepLevel] + "</b>」切，得到 " +
+      n.children.length + " 段：" +
+      (pass ? "<span class='ok'>" + pass + " 段直接成块</span>" : "") +
+      (pass && desc ? "，" : "") +
+      (desc ? "<span class='warn'>" + desc + " 段还要继续往下</span>" : "") + "。";
+  }
+
+  function snippetHTML(n){
+    // 先把换行符换成 ¶ 再截断，否则片段里的 \n 会被挤成空格，末尾的 ¶ 也跟前后文断开
+    var raw = n.text, s = visible(raw), max = 30, head, last;
+    if (s.length <= max){ head = s.slice(0, -1); last = s.slice(-1); }
+    else { head = s.slice(0, max - 5) + "…"; last = s.slice(-1); }
+    var first = raw[0];
+    if (head && headBad(first)){
+      head = '<em class="bad">' + esc(head[0]) + '</em>' + esc(head.slice(1));
+    } else {
+      head = esc(head);
+    }
+    return head + '<em class="' + (tailOK(raw[raw.length - 1]) ? "ok" : "bad") + '">' + esc(last) + '</em>';
+  }
+
+  function nodeHTML(n){
+    var broken = isBroken(n.text);
+    var fill = Math.min(n.len / (size * 1.5), 1) * 100;
+    var barCls = n.fits ? (broken ? "bad" : "ok") : (n.hard ? "bad" : "warn");
+
+    var statTxt, statCls;
+    if (n.fits){ statTxt = broken ? "✗ 残句" : "✓ 成块"; statCls = broken ? "bad" : "ok"; }
+    else if (n.hard){ statTxt = "内部硬切"; statCls = "bad"; }
+    else { statTxt = "超长 · 降级"; statCls = "warn"; }
+
+    var sepCell;
+    if (!n.fits && !n.hard){
+      sepCell = '<span class="nsep warn">按「' + esc(SEP_LABELS[n.sepLevel]) + '」切 ' + n.children.length + ' 段</span>';
+    } else if (n.hard){
+      sepCell = '<span class="nsep bad">分隔符用尽</span>';
+    } else {
+      sepCell = '<span class="nsep">第 ' + (n.ci + 1) + ' 块</span>';
+    }
+
+    var row = '<div class="nrow' + (n.fits ? " leaf" : "") + '"' +
+      ' data-order="' + n.order + '"' +
+      (n.fits ? ' data-ci="' + n.ci + '"' : '') +
+      ' title="' + esc(visible(n.text)) + '">' +
+        '<span class="ntext">' + snippetHTML(n) + '</span>' +
+        '<span class="nbar"><i class="' + barCls + '" style="width:' + fill.toFixed(1) + '%"></i>' +
+          '<u style="left:66.7%"></u></span>' +
+        '<span class="nlen">' + n.len + ' 字</span>' +
+        sepCell +
+        '<span class="nstat ' + statCls + '">' + statTxt + '</span>' +
+      '</div>';
+
+    var kids = n.children.length
+      ? '<div class="kids">' + n.children.map(nodeHTML).join("") + '</div>'
+      : "";
+    return '<div class="node">' + row + kids + '</div>';
+  }
+
+  /* ==================== 定长切分（仅用于对照） ==================== */
+  function runFixed(text, sz, ov){
+    var step = Math.max(1, sz - ov), out = [];
+    for (var i = 0; i < text.length; i += step) out.push(text.slice(i, i + sz));
+    return out;
+  }
+
+  /* ==================== 渲染 ==================== */
+  function render(){
+    size = +$("size").value;
+    $("sizeVal").textContent = size;
+
+    bottomed = false;
+    root = buildTree(TEXT, 0, null, 0);
+
+    // 给叶子编号（= 最终块的序号）
+    var ci = 0;
+    (function walk(n){
+      if (n.fits){ n.ci = ci++; }
+      else for (var i = 0; i < n.children.length; i++) walk(n.children[i]);
+    })(root);
+    chunks = [];
+    eachNode(root, function(n){ if (n.fits) chunks.push(n.text); });
+
+    // 前序遍历：播放顺序 + 每步解说
+    steps = [];
+    (function annotate(n, depth){
+      n.depth = depth;
+      n.narr = makeNarr(n);
+      steps.push(n);
+      for (var i = 0; i < n.children.length; i++) annotate(n.children[i], depth + 1);
+    })(root, 0);
+    steps.forEach(function(n, i){ n.order = i + 1; });
+
+    // ---------- 分隔符链 ----------
+    var usedCount = {}, skippedSet = {};
+    eachNode(root, function(n){
+      if (n.sepLevel >= 0) usedCount[n.sepLevel] = (usedCount[n.sepLevel] || 0) + n.children.length;
+      for (var i = 0; i < n.skipped.length; i++) skippedSet[n.skipped[i]] = true;
+    });
+    var chain = '<span class="chain-label">优先级列表</span>';
+    SEP_LABELS.forEach(function(s, i){
+      var used = usedCount[i];
+      var cls = used ? "used" : (skippedSet[i] ? "noop" : "untouched");
+      var tag = used ? "<i>" + used + " 段</i>" : (skippedSet[i] ? "<i>空转</i>" : "");
+      chain += '<span class="chain-item ' + cls + '" title="第 ' + (i + 1) + ' 级">' + esc(s) + tag + '</span>';
+      if (i < SEP_LABELS.length - 1) chain += '<span class="chain-arw">›</span>';
+    });
+    chain += '<span class="chain-arw">›</span><span class="chain-last' +
+      (bottomed ? " on" : "") + '">字符级兜底' + (bottomed ? "<i> 已触发</i>" : "") + '</span>';
+    $("chain").innerHTML = chain;
+
+    var usedLevels = SEP_LABELS.filter(function(_, i){ return usedCount[i]; })
+      .map(function(s){ return s; }).join("、");
+    $("chainHint").innerHTML = "蓝色 = 实际用它切开过；橙色 = 有片段降到这一级却没切动（空转）；灰色 = 本文档里根本没出现。" +
+      (bottomed ? " <b>本次已触底到字符级 —— 说明分隔符列表配得不够。</b>" : " 本次完全没触底，最后一道防线用不上。");
+
+    // ---------- 树 ----------
+    $("thead").innerHTML =
+      '<span>片段（缩进 = 它被上一级切出来）</span>' +
+      '<span class="r">长度 · 虚线 = 上限 ' + size + ' 字</span>' +
+      '<span class="r">字数</span>' +
+      '<span class="r">切法 / 块号</span>' +
+      '<span class="r">状态</span>';
+    $("tree").innerHTML = nodeHTML(root);
+    var stepEl = $("step");
+    stepEl.max = steps.length;
+    stepEl.value = steps.length;
+    $("pcount").textContent = steps.length + " / " + steps.length;
+
+    // ---------- 摘要解说 ----------
+    var deepLevel = 0;
+    eachNode(root, function(n){ if (n.sepLevel >= 0) deepLevel = Math.max(deepLevel, n.sepLevel + 1); });
+    var lens = chunks.map(function(c){ return c.length; });
+    var longest = Math.max.apply(null, lens);
+    $("narr").innerHTML = "已全部展开：整篇 <b>" + TEXT.length + " 字</b> → <b>" + chunks.length + " 块</b>" +
+      "，最长 " + longest + " 字（上限 " + size + "），最深用到第 " + deepLevel + " 级「" +
+      esc(SEP_LABELS[deepLevel - 1] || "—") + "」。" +
+      (bottomed ? " <span class='bad'>有片段触底到字符级硬切。</span>" : "") +
+      " 点「播放演示」可以看它一步一步往下切。";
+
+    // ---------- 块卡片 ----------
+    var ch = "";
+    chunks.forEach(function(c, i){
+      var bad = isBroken(c);
+      ch += '<div class="chunk" data-ci="' + i + '" style="--c1:' + col(i, 88) + '; --c2:' + col(i, 58) + '">' +
+        '<div class="chunk-h"><span><i class="cchip" style="background:' + col(i, 45) + '"></i>块 ' + (i + 1) +
+          '</span><span class="len">' + c.length + ' 字</span></div>' +
+        '<div class="chunk-b">' + esc(visible(c)) + '</div>' +
+        '<div class="chunk-f' + (bad ? " bad" : "") + '">' + (bad ? "✗ 首尾是残句" : "✓ 首尾完整") + '</div>' +
+        '</div>';
+    });
+    $("chunklist").innerHTML = ch;
+    $("chunkHint").innerHTML = "共 " + chunks.length + " 块，全部 ≤ " + size + " 字";
+
+    // ---------- 统计 ----------
+    var brokenRec = chunks.filter(isBroken).length;
+    $("stats").innerHTML =
+      '<div class="stat"><div class="k">块数量</div><div class="v">' + chunks.length +
+        '<small>块</small></div><div class="sub">原文共 ' + TEXT.length + ' 字</div></div>' +
+      '<div class="stat good"><div class="k">最长块</div><div class="v">' + longest +
+        '<small>字</small></div><div class="sub">上限 ' + size + ' 字，未越界</div></div>' +
+      '<div class="stat"><div class="k">降级深度</div><div class="v">' + deepLevel +
+        '<small>/ ' + SEPS.length + ' 级</small></div><div class="sub">最深用到「' +
+        esc(SEP_LABELS[deepLevel - 1] || "—") + '」</div></div>' +
+      '<div class="stat ' + (bottomed ? "warn" : "good") + '"><div class="k">是否触底</div><div class="v">' +
+        (bottomed ? "是" : "否") + '</div><div class="sub">' +
+        (bottomed ? "已降到字符级硬切" : "全程落在自然边界上") + '</div></div>';
+
+    // ---------- 切点质量对照 ----------
+    var fixed = runFixed(TEXT, size, Math.round(size * 0.2));
+    var brokenFixed = fixed.filter(isBroken).length;
+    var chips = function(arr){
+      return arr.map(function(c){
+        return '<i class="cp ' + (isBroken(c) ? "bad" : "ok") + '" style="flex-grow:' + c.length +
+          '" title="' + c.length + ' 字"></i>';
+      }).join("");
+    };
+    var zero = function(v, n){ return '<b class="' + (v ? "some" : "zero") + '">' + v + '</b> / ' + n + ' 块'; };
+    $("compare").innerHTML =
+      '<div class="cmp-row">' +
+        '<div class="cmp-name"><b>递归切分</b>' + chunks.length + ' 块</div>' +
+        '<div class="cmp-track">' + chips(chunks) + '</div>' +
+        '<div class="cmp-val">' + zero(brokenRec, chunks.length) + ' 首尾有残句</div>' +
+      '</div>' +
+      '<div class="cmp-row">' +
+        '<div class="cmp-name"><b>定长切分</b>' + fixed.length + ' 块</div>' +
+        '<div class="cmp-track">' + chips(fixed) + '</div>' +
+        '<div class="cmp-val">' + zero(brokenFixed, fixed.length) + ' 首尾有残句</div>' +
+      '</div>';
+
+    $("cmpNote").innerHTML = "每一小格的宽度 = 这个块的字数。递归切分的格宽参差不齐，因为它是跟着内容走的；" +
+      "定长切分的格宽完全整齐 —— 代价是切点不看内容，红色一片。" +
+      (bottomed
+        ? " 本次递归切分也触了底，所以它同样出现残句：这正是分隔符列表没配好的信号。"
+        : " 递归切分全程沿分隔符落刀，所以全是绿色、残句为 0。");
+
+    // ---------- 重置播放状态 ----------
+    stopPlay();
+    cur = steps.length;
+    applyStep(cur, true);
+    renderSource(null);
+  }
+
+  /* ==================== 原文对照 ==================== */
+  function renderSource(n){
+    var body = $("source");
+    if (!body) return;
+    if (!n || n.start == null){ body.innerHTML = esc(TEXT); return; }
+    body.innerHTML = esc(TEXT.slice(0, n.start)) +
+      "<mark>" + esc(TEXT.slice(n.start, n.end)) + "</mark>" +
+      esc(TEXT.slice(n.end));
+  }
+
+  /* ==================== 逐步播放 ==================== */
+  function applyStep(k, quiet){
+    var rows = $("tree").querySelectorAll(".nrow");
+    for (var i = 0; i < rows.length; i++){
+      var o = +rows[i].getAttribute("data-order");
+      rows[i].classList.toggle("hide", o > k);
+      rows[i].classList.toggle("cur", !quiet && o === k);
+    }
+    if (!quiet){
+      var n = steps[k - 1] || null;
+      $("narr").innerHTML = (n ? n.narr : "");
+      $("step").value = k;
+      $("pcount").textContent = k + " / " + steps.length;
+      renderSource(n);
+    }
+  }
+
+  function startPlay(){
+    if (cur >= steps.length) cur = 0;
+    if (playing) return;
+    playing = true;
+    $("play").textContent = "暂停";
+    applyStep(cur);
+    timer = setInterval(function(){
+      cur++;
+      if (cur >= steps.length){
+        cur = steps.length;
+        applyStep(cur);
+        stopPlay();
+        return;
+      }
+      applyStep(cur);
+    }, 1150);
+  }
+
+  function stopPlay(){
+    playing = false;
+    if (timer){ clearInterval(timer); timer = null; }
+    $("play").textContent = "播放演示";
+    var rows = $("tree").querySelectorAll(".nrow.cur");
+    for (var i = 0; i < rows.length; i++) rows[i].classList.remove("cur");
+  }
+
+  $("play").addEventListener("click", function(){
+    if (playing) stopPlay(); else startPlay();
+  });
+
+  $("replay").addEventListener("click", function(){
+    stopPlay();
+    cur = 0;
+    applyStep(0);
+    startPlay();
+  });
+
+  $("step").addEventListener("input", function(){
+    stopPlay();
+    cur = +this.value;
+    applyStep(cur);
+  });
+
+  /* ==================== 树 ↔ 块卡片 联动 ==================== */
+  function setHL(ci){
+    var cards = $("chunklist").querySelectorAll(".chunk");
+    for (var i = 0; i < cards.length; i++){
+      cards[i].classList.toggle("hl", ci !== null && +cards[i].getAttribute("data-ci") === ci);
+    }
+    var rows = $("tree").querySelectorAll(".nrow[data-ci]");
+    for (var j = 0; j < rows.length; j++){
+      rows[j].classList.toggle("hl", ci !== null && +rows[j].getAttribute("data-ci") === ci);
+    }
+  }
+  function bindHL(container){
+    container.addEventListener("mouseover", function(e){
+      var el = e.target.closest ? e.target.closest("[data-ci]") : null;
+      if (el && container.contains(el)) setHL(+el.getAttribute("data-ci"));
+    });
+    container.addEventListener("mouseleave", function(){ setHL(null); });
+  }
+  bindHL($("tree"));
+  bindHL($("chunklist"));
+
+  $("size").addEventListener("input", render);
+  render();
+})();
+</script>
+</body>
+</html>

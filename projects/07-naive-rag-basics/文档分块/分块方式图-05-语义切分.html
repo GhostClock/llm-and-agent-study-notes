@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⑤ 语义切分 · Semantic Chunking</title>
+<style>
+  :root{
+    --ink:#1a1d21; --ink2:#5b6470; --ink3:#8b95a3;
+    --bg:#f4f6f9; --card:#fff; --line:#e6e9ef;
+    --brand:#003366; --red:#e5484d; --redbg:#ffe1e2; --redink:#b4232a;
+    --ok:#1a7f52; --okbg:#e3f5ec; --amber:#c2701a; --amberbg:#fdeed9;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:36px 24px 64px;}
+
+  header{margin-bottom:26px;}
+  .eyebrow{font-size:12px;letter-spacing:1.6px;color:var(--ink3);font-weight:600;margin-bottom:10px;}
+  h1{font-size:27px;margin:0 0 10px;letter-spacing:-.3px;color:var(--brand);font-weight:700;}
+  h1 .en{font-size:14px;font-weight:500;color:var(--ink3);letter-spacing:.2px;margin-left:8px;}
+  .lede{margin:0 0 14px;color:var(--ink2);font-size:14.5px;max-width:780px;}
+  .tags{display:flex;gap:8px;flex-wrap:wrap;}
+  .tag{font-size:12px;padding:3px 10px;border-radius:20px;background:#eaeef4;color:#4a5566;font-weight:500;}
+  .tag.on{background:#e2ecf7;color:var(--brand);}
+  .tag.good{background:var(--okbg);color:var(--ok);}
+  .tag.warn{background:var(--redbg);color:var(--redink);}
+
+  .card{
+    background:var(--card);border-radius:14px;padding:22px 24px;
+    box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px -12px rgba(16,24,40,.14);
+    margin-bottom:18px;
+  }
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:4px;}
+  h2{font-size:15px;margin:0;font-weight:600;color:var(--ink);letter-spacing:.1px;}
+  .hint{font-size:12.5px;color:var(--ink3);margin:6px 0 0;}
+
+  .ctrl-row label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--ink2);margin-bottom:8px;}
+  .ctrl-row label b{font-size:15px;color:var(--brand);font-variant-numeric:tabular-nums;font-weight:700;}
+  .ctrl-row label b i{font-style:normal;font-size:11.5px;color:var(--ink3);font-weight:500;}
+  input[type=range]{width:100%;accent-color:var(--brand);height:22px;cursor:pointer;margin:0;}
+  .ctrl-note{font-size:12.5px;color:var(--ink3);border-top:1px dashed var(--line);padding-top:12px;margin-top:14px;}
+  .ctrl-note b{color:var(--brand);font-weight:600;}
+
+  svg{display:block;width:100%;height:auto;}
+  svg text{font-family:inherit;}
+
+  .legend{font-size:12px;color:var(--ink2);display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:10px;}
+  .legend span{display:inline-flex;align-items:center;gap:6px;}
+  .sw{width:14px;height:11px;border-radius:3px;display:inline-block;}
+  .dotsw{width:9px;height:9px;border-radius:50%;display:inline-block;}
+
+  /* 块列表 */
+  .blk{
+    border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;
+    background:#fcfdfe;
+  }
+  .blk-h{display:flex;align-items:center;gap:9px;margin-bottom:7px;flex-wrap:wrap;}
+  .blk-id{
+    font-size:11px;font-weight:700;color:#fff;background:var(--bc,#7d94ab);
+    padding:2px 8px;border-radius:5px;
+  }
+  .blk-range{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums;}
+  .blk-len{margin-left:auto;font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums;}
+  .blk-b{font-size:13px;line-height:1.9;color:#2a3138;}
+  .blk-b em{font-style:normal;color:var(--ink3);font-size:11.5px;margin-right:2px;}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+  .stat{background:#f8fafc;border-radius:10px;padding:14px 16px;border:1px solid #eef1f6;}
+  .stat .k{font-size:12px;color:var(--ink3);margin-bottom:5px;}
+  .stat .v{font-size:23px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums;line-height:1.2;}
+  .stat .v small{font-size:12.5px;font-weight:500;color:var(--ink3);margin-left:2px;}
+  .stat .sub{font-size:11.5px;color:var(--ink3);margin-top:3px;}
+  .stat.warn .v{color:var(--red);}
+  .stat.good .v{color:var(--ok);}
+
+  .cmp-row{display:grid;grid-template-columns:168px 1fr 176px;gap:12px;align-items:center;margin-bottom:10px;}
+  .cmp-name{font-size:12.5px;color:var(--ink2);text-align:right;}
+  .cmp-name b{color:var(--ink);font-weight:600;}
+  .cmp-bar{height:22px;background:#f1f4f8;border-radius:6px;overflow:hidden;}
+  .cmp-fill{height:100%;border-radius:6px;transition:width .25s ease;}
+  .cmp-fill.bad{background:linear-gradient(90deg,#f2905f,#e5484d);}
+  .cmp-fill.good{background:linear-gradient(90deg,#4fb98a,#1a7f52);}
+  .cmp-val{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink2);}
+  .cmp-val b{font-weight:700;color:var(--ink);}
+
+  footer{margin-top:26px;font-size:12.5px;color:var(--ink3);line-height:1.9;}
+  footer b{color:var(--ink2);font-weight:600;}
+
+  @media (max-width:720px){
+    .wrap{padding:24px 16px 48px;}
+    .stats{grid-template-columns:1fr 1fr;}
+    .cmp-row{grid-template-columns:120px 1fr 152px;}
+    h1{font-size:22px;} h1 .en{display:block;margin:4px 0 0;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">分块方式图鉴 · 05 / 06</div>
+    <h1>语义切分<span class="en">Semantic Chunking</span></h1>
+    <p class="lede">把每句话都过一遍 embedding，算相邻句的余弦距离，在距离突然变大的地方下刀。听起来最聪明，实际最难调。</p>
+    <div class="tags">
+      <span class="tag">语义档</span>
+      <span class="tag">需要 embedding</span>
+      <span class="tag good">断点落在真实话题边界</span>
+      <span class="tag warn">索引成本翻倍</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="ctrl-row">
+      <label><span>阈值取距离分布的百分位</span><b>P<span id="pctVal">90</span><i></i></b></label>
+      <input type="range" id="pct" min="50" max="95" step="5" value="90">
+    </div>
+    <div class="ctrl-note" id="thrNote"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>相邻句的余弦距离</h2>
+      <span class="hint">示意数据 · 真实项目必须用你自己的语料实测</span>
+    </div>
+    <svg id="chart" viewBox="0 0 1000 330" role="img" aria-label="相邻句余弦距离曲线"></svg>
+    <div class="legend">
+      <span><i class="dotsw" style="background:#7fa8c9"></i>相邻句距离（未超阈值）</span>
+      <span><i class="dotsw" style="background:#e5484d"></i>超过阈值 → 在这里断开</span>
+      <span><i class="dotsw" style="background:#e5484d;border-radius:2px;width:3px;height:13px"></i>阈值线（P<span id="pctVal2">90</span>）</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>切出来的块</h2><span class="hint" id="blkHint"></span></div>
+    <div id="blocks" style="margin-top:14px;"></div>
+  </section>
+
+  <section class="card">
+    <div class="stats" id="stats"></div>
+    <div style="font-size:12.5px;color:var(--ink3);margin-bottom:12px;">照抄教程里的常数会怎样：</div>
+    <div id="compare"></div>
+    <p class="hint" id="cmpNote"></p>
+  </section>
+
+  <footer>
+    <b>一句话记住它：</b>它不是「按意思切」，而是「看相邻句向量距离有没有突然变大」—— 阈值怎么定，直接决定结果好坏。<br>
+    <b>阈值不能抄：</b>英文教程常见的「取 0.02 左右」依赖具体的 embedding 模型，换模型就失效。更要命的是——<b>相邻句距离和 query–chunk 相似度是两个不同的分布</b>，后者落在 0.4–0.6 是常态，拿它去推前者，量级会差一到两个数量级。正确做法是把语料的距离分布画出来，取 P90–P95。<br>
+    <b>成本提醒：</b>索引阶段每句话都要过一次 embedding。20 万字的语料按平均 30 字一句算，就是近 7000 次调用 —— 相对参数调好的递归切分，提升幅度往往有限，而成本高出一个数量级。它更像「最后一公里的优化」，不是起点。
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // 13 句，按三个话题组织：分块必要性 → 定长切分 → 语义切分
+  var SENTS = [
+    "向量检索的第一步是把文档切分成块。",
+    "块的大小直接决定检索质量的上限。",
+    "块切得太大，无关内容会稀释关键信息。",
+    "块切得太小，语义又会被边界拦腰截断。",
+    "定长切分不看内容，只看长度，实现最简单。",
+    "它按固定步长均匀切开，每块长度完全相等。",
+    "代价是切点会落在句子中间，块首尾常常是残句。",
+    "所以在真实语料上，它的检索质量往往垫底。",
+    "语义切分换了个思路，它检测相邻句向量的距离。",
+    "话题连续时，相邻句的向量方向彼此接近。",
+    "一旦话题切换，这个距离会突然变大。",
+    "在距离跳变的位置切断，断点就落在真实的话题边界上。",
+    "代价是索引阶段每一句都要过一次 embedding。"
+  ];
+
+  // 相邻句距离（d[i] = 句 i 与句 i+1 的距离），示意数据
+  var DISTS = [0.06, 0.07, 0.09, 0.34, 0.08, 0.06, 0.11, 0.41, 0.07, 0.09, 0.12, 0.05];
+  var MAX_D = 0.45;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var esc = function(s){
+    return s.replace(/[&<>"]/g, function(m){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m];
+    });
+  };
+  function hue(i){ return (160 + i * 47) % 360; }
+  function col(i, l){ return "hsl(" + hue(i) + " 65% " + l + "%)"; }
+  function f2(v){ return v.toFixed(2); }
+
+  // 线性插值百分位（与 numpy.percentile 默认算法一致）
+  function percentile(arr, p){
+    var a = arr.slice().sort(function(x, y){ return x - y; });
+    var idx = (a.length - 1) * p / 100;
+    var lo = Math.floor(idx), hi = Math.ceil(idx);
+    if (lo === hi) return a[lo];
+    return a[lo] + (a[hi] - a[lo]) * (idx - lo);
+  }
+
+  // ---- SVG 布局 ----
+  var W = 1000, H = 330;
+  var PL = 64, PR = 26, PT = 26;
+  var PLOT_H = 168;
+  var PLOT_B = PT + PLOT_H;          // = 194
+  var BAND_Y = 246, BAND_H = 46;
+  var PLOT_W = W - PL - PR;          // = 910
+  var CELL = PLOT_W / SENTS.length;  // 每句一格的宽度
+
+  function yOf(d){ return PLOT_B - (d / MAX_D) * PLOT_H; }
+  function xOfSentence(i){ return PL + (i + 0.5) * CELL; }        // 句子中心
+  function xOfDist(i){ return PL + (i + 1) * CELL; }              // 距离点（句子 i 与 i+1 之间）
+
+  function groupByBreaks(threshold){
+    var groups = [], cur = [0];
+    for (var i = 0; i < DISTS.length; i++){
+      if (DISTS[i] > threshold){ groups.push(cur); cur = []; }
+      cur.push(i + 1);
+    }
+    groups.push(cur);
+    return groups;
+  }
+
+  function render(){
+    var pct = +$("pct").value;
+    $("pctVal").textContent = pct;
+    $("pctVal2").textContent = pct;
+
+    var threshold = percentile(DISTS, pct);
+    var groups = groupByBreaks(threshold);
+    var breaks = [];
+    DISTS.forEach(function(d, i){ if (d > threshold) breaks.push(i); });
+
+    // 每个句子属于第几块（用于色带配色）
+    var owner = [];
+    groups.forEach(function(g, gi){ g.forEach(function(si){ owner[si] = gi; }); });
+
+    // ---------- 提示文案 ----------
+    $("thrNote").innerHTML =
+      "本批 " + DISTS.length + " 个距离值中，" + pct + " 分位 = <b>" + f2(threshold) + "</b>。" +
+      "超过它的有 " + breaks.length + " 处 —— 每次拖动滑块，这个阈值都是<b>从当前语料的分布里算出来的</b>，" +
+      "不是写死的常数。";
+
+    // ---------- SVG ----------
+    var s = "";
+
+    // y 轴网格 + 刻度
+    [0, 0.1, 0.2, 0.3, 0.4].forEach(function(d){
+      var y = yOf(d);
+      s += '<line x1="' + PL + '" y1="' + y + '" x2="' + (W - PR) + '" y2="' + y +
+           '" stroke="#eef1f5" stroke-width="1"/>';
+      s += '<text x="' + (PL - 10) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#8b95a3">' +
+           d.toFixed(1) + '</text>';
+    });
+    s += '<text x="' + (PL - 10) + '" y="' + (PT - 8) + '" text-anchor="end" font-size="11" fill="#8b95a3">距离</text>';
+
+    // 阈值线
+    var ty = yOf(threshold);
+    s += '<line x1="' + PL + '" y1="' + ty + '" x2="' + (W - PR) + '" y2="' + ty +
+         '" stroke="#e5484d" stroke-width="1.6" stroke-dasharray="6 4" opacity="0.75"/>';
+    s += '<text x="' + (W - PR) + '" y="' + (ty - 7) + '" text-anchor="end" font-size="11.5" fill="#b4232a" font-weight="600">' +
+         '阈值 ' + f2(threshold) + '</text>';
+
+    // 句子色带（底部的 13 个格子）
+    SENTS.forEach(function(t, i){
+      var gi = owner[i];
+      s += '<rect x="' + (PL + i * CELL + 1.5) + '" y="' + BAND_Y + '" width="' + (CELL - 3) +
+           '" height="' + BAND_H + '" rx="5" fill="' + col(gi, 88) + '"/>';
+      s += '<text x="' + xOfSentence(i) + '" y="' + (BAND_Y + 20) + '" text-anchor="middle" ' +
+           'font-size="11.5" fill="#3a4755" font-weight="600">句 ' + (i + 1) + '</text>';
+      s += '<text x="' + xOfSentence(i) + '" y="' + (BAND_Y + 36) + '" text-anchor="middle" ' +
+           'font-size="10.5" fill="#6b7787">' + t.length + ' 字</text>';
+    });
+    s += '<text x="' + PL + '" y="' + (BAND_Y - 8) + '" font-size="11" fill="#8b95a3">句编号</text>';
+
+    // 折线
+    var pts = DISTS.map(function(d, i){ return xOfDist(i) + "," + yOf(d); }).join(" ");
+    s += '<polyline points="' + pts + '" fill="none" stroke="#7fa8c9" stroke-width="2.2" ' +
+         'stroke-linejoin="round" stroke-linecap="round"/>';
+
+    // 数据点 + 断点竖线
+    DISTS.forEach(function(d, i){
+      var x = xOfDist(i), y = yOf(d), over = d > threshold;
+      s += '<circle cx="' + x + '" cy="' + y + '" r="' + (over ? 5.5 : 3.5) + '" fill="' +
+           (over ? "#e5484d" : "#7fa8c9") + '" stroke="#fff" stroke-width="1.6"/>';
+      if (over){
+        s += '<text x="' + x + '" y="' + (y - 12) + '" text-anchor="middle" font-size="11" ' +
+             'fill="#b4232a" font-weight="600">' + f2(d) + '</text>';
+        // 从点到色带的红色竖线
+        s += '<line x1="' + x + '" y1="' + (y + 8) + '" x2="' + x + '" y2="' + BAND_Y +
+             '" stroke="#e5484d" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.6"/>';
+        // 色带上的切口
+        s += '<line x1="' + x + '" y1="' + (BAND_Y - 3) + '" x2="' + x + '" y2="' + (BAND_Y + BAND_H + 3) +
+             '" stroke="#e5484d" stroke-width="3" stroke-linecap="round"/>';
+      }
+    });
+
+    $("chart").innerHTML = s;
+
+    // ---------- 块列表 ----------
+    var bs = "";
+    groups.forEach(function(g, gi){
+      var text = g.map(function(si){ return SENTS[si]; }).join("");
+      var range = g.length === 1 ? ("句 " + (g[0] + 1)) : ("句 " + (g[0] + 1) + " – " + (g[g.length - 1] + 1));
+      bs += '<div class="blk">' +
+        '<div class="blk-h">' +
+          '<span class="blk-id" style="--bc:' + col(gi, 55) + '">块 ' + (gi + 1) + '</span>' +
+          '<span class="blk-range">' + range + ' · 共 ' + g.length + ' 句</span>' +
+          '<span class="blk-len">' + text.length + ' 字</span>' +
+        '</div>' +
+        '<div class="blk-b">' +
+          g.map(function(si){ return "<em>" + (si + 1) + "</em>" + esc(SENTS[si]); }).join("") +
+        '</div>' +
+        '</div>';
+    });
+    $("blocks").innerHTML = bs;
+    $("blkHint").innerHTML = "断点 " + breaks.length + " 处 → " + groups.length + " 块";
+
+    // ---------- 统计 ----------
+    var lens = groups.map(function(g){
+      return g.reduce(function(a, si){ return a + SENTS[si].length; }, 0);
+    });
+    var longest = Math.max.apply(null, lens), shortest = Math.min.apply(null, lens);
+
+    $("stats").innerHTML =
+      '<div class="stat"><div class="k">块数量</div><div class="v">' + groups.length +
+        '<small>块</small></div><div class="sub">断点 ' + breaks.length + " 处</div></div>" +
+      '<div class="stat good"><div class="k">当前阈值</div><div class="v">' + f2(threshold) +
+        '<small>P' + pct + '</small></div><div class="sub">由本批距离分布算出</div></div>' +
+      '<div class="stat ' + (shortest < 25 ? "warn" : "") + '"><div class="k">块长区间</div><div class="v">' +
+        shortest + '–' + longest + '<small>字</small></div><div class="sub">块长方差大是常态</div></div>' +
+      '<div class="stat warn"><div class="k">索引期 embedding 调用</div><div class="v">' +
+        SENTS.length + '<small>次</small></div><div class="sub">每句话都要过一次</div></div>';
+
+    // ---------- 对比：抄 0.02 会怎样 ----------
+    var naive = DISTS.filter(function(d){ return d > 0.02; }).length;
+    $("compare").innerHTML =
+      '<div class="cmp-row">' +
+        '<div class="cmp-name"><b>用本语料的分位数</b><br>P' + pct + ' = ' + f2(threshold) + '</div>' +
+        '<div class="cmp-bar"><div class="cmp-fill good" style="width:' +
+          (breaks.length / DISTS.length * 100) + '%"></div></div>' +
+        '<div class="cmp-val"><b>' + breaks.length + '</b> 处断开</div>' +
+      '</div>' +
+      '<div class="cmp-row">' +
+        '<div class="cmp-name">照抄教程常数<br>固定 0.02</div>' +
+        '<div class="cmp-bar"><div class="cmp-fill bad" style="width:' +
+          (naive / DISTS.length * 100) + '%"></div></div>' +
+        '<div class="cmp-val"><b>' + naive + '</b> 处断开</div>' +
+      '</div>';
+
+    $("cmpNote").innerHTML = naive === DISTS.length
+      ? "固定阈值 0.02 低于本语料<b>所有</b>相邻句距离 —— 结果是每一句都被判成「换话题」，切出 " +
+        DISTS.length + " 个单句块，语义切分退化成按句号切分。这就是抄常数的代价。"
+      : "固定阈值 0.02 在本语料上会断开 " + naive + " 处。";
+  }
+
+  $("pct").addEventListener("input", render);
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="iruNuLYrI7Sq0xwe8Ps869">
+<head data-page-node-id="zBlR8potPvh1qdF2H2WBHh">
+<meta charset="utf-8" data-page-node-id="G7RJ0lSveZf4cPIqtzbPdF">
+<meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="5h92N9SLU1nfSnmx3RdJJ6">
+<title>语义切分机制图解：滑动窗口 · novelty · threshold</title>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#fff; --ink:#0f1b2d; --ink2:#5b6b80; --ink3:#8b9aad;
+  --brand:#003366; --line:#dde5ee; --line2:#eef2f8;
+  --red:#e5484d; --green:#1a7f52; --amber:#c2701a; --blue:#185fa5; --bluel:#e6f1fb;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.6;-webkit-font-smoothing:antialiased}
+body.noanim *{transition:none!important;animation:none!important}
+.wrap{max-width:1100px;margin:0 auto;padding:26px 20px 60px}
+
+.hd h1{font-size:21px;font-weight:600;margin:0 0 9px;letter-spacing:.2px;color:var(--brand)}
+.hd p{margin:0;color:var(--ink2);max-width:850px;font-size:13.5px}
+.hd b{color:var(--brand);font-weight:600}
+.tags{margin-top:13px;display:flex;flex-wrap:wrap;gap:8px}
+.tag{font-family:var(--mono);font-size:11.5px;color:var(--brand);background:var(--bluel);
+  border:.5px solid #c8dcf2;border-radius:999px;padding:2px 10px}
+
+.card{background:var(--card);border:.5px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:16px}
+.card>h2{font-size:13px;font-weight:600;color:var(--ink);margin:0 0 4px;display:flex;align-items:baseline;gap:8px}
+.card>h2 .n{font-family:var(--mono);font-size:11px;color:var(--ink3);font-weight:400}
+.card>.sub{font-size:12.5px;color:var(--ink2);margin:0 0 15px}
+.card>.sub code{font-family:var(--mono);font-size:11.5px;background:#f2f5f9;padding:1px 5px;border-radius:4px;color:var(--brand)}
+
+.ctrl{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.lab{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--ink2);margin-bottom:8px}
+.lab .v{font-family:var(--mono);font-size:13px;color:var(--brand);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--brand);height:22px;margin:0}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;padding:6px 2px;font-family:var(--mono);font-size:12px;color:var(--ink2);
+  background:#f7f9fc;border:.5px solid var(--line);border-radius:9px;cursor:pointer;transition:all .15s}
+.seg button:hover{border-color:#b9c9dc;color:var(--ink)}
+.seg button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.seg button .bp{display:block;font-size:10.5px;opacity:.72;margin-top:1px}
+.formula{margin-top:15px;padding:11px 13px;background:#f7f9fc;border:.5px solid var(--line2);border-radius:10px;
+  font-family:var(--mono);font-size:11.5px;color:var(--ink2);line-height:2}
+.formula em{color:var(--brand);font-style:normal;font-weight:600}
+.formula .hl{color:var(--red)}
+</style>
+<style>
+.strip{font-size:12.5px;line-height:2.42;color:var(--ink);letter-spacing:.1px}
+.sw{padding:2px 1px 4px;border-radius:3px;cursor:pointer;transition:background-color .15s,box-shadow .15s;background-color:#eef1f5}
+.sw:hover{box-shadow:inset 0 0 0 2px var(--brand)}
+.sw.inwin{background-image:linear-gradient(to top,#185fa5 0 3px,transparent 3px)}
+.sw.cur{background-color:var(--brand)!important;background-image:none!important;color:#fff}
+.sw.hot{box-shadow:inset 0 0 0 2px #7a5cf0}
+.cut{display:inline-block;width:0;position:relative;vertical-align:middle;font-size:0}
+.cut::before{content:"";position:absolute;left:-1.5px;top:-7px;width:3px;height:25px;
+  background:var(--red);border-radius:2px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:11.5px;color:var(--ink3)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+.winnote{margin-top:11px;font-family:var(--mono);font-size:11.5px;color:var(--ink2);
+  background:#f7f9fc;border:.5px solid var(--line2);border-radius:9px;padding:8px 12px;line-height:1.85}
+.winnote b{color:var(--blue);font-weight:600}
+.winnote .warn{color:var(--amber);font-weight:600}
+
+.coregrid{display:grid;grid-template-columns:262px 1fr;gap:24px;align-items:start;margin-top:18px}
+@media(max-width:830px){.coregrid{grid-template-columns:1fr}}
+.panel{border:.5px solid var(--line);border-radius:12px;padding:12px 14px 10px;background:#fcfdff}
+.panel h3{font-size:12px;font-weight:600;margin:0 0 2px;color:var(--ink)}
+.panel .ph{font-size:11.5px;color:var(--ink3);margin:0 0 8px;line-height:1.55}
+.panel svg{display:block;width:100%;height:auto}
+.cvlg{display:flex;flex-wrap:wrap;gap:15px;margin-top:8px;font-size:11px;color:var(--ink3)}
+.cvlg i{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:5px}
+
+.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:12px}
+.rcard{border:.5px solid var(--line);border-radius:11px;padding:12px 14px;background:#fbfcfe;
+  transition:border-color .15s,box-shadow .15s,opacity .15s}
+.rcard .rh{display:flex;align-items:center;gap:7px;margin-bottom:7px}
+.rcard .dot{width:9px;height:9px;border-radius:3px;flex:0 0 auto}
+.rcard .no{font-family:var(--mono);font-size:11.5px;color:var(--ink3)}
+.rcard .txt{font-size:12.5px;color:var(--ink2);line-height:1.72}
+.rcard .meta{margin-top:9px;font-family:var(--mono);font-size:10.5px;color:var(--ink3);line-height:1.6}
+.rcard.hot{border-color:var(--brand);box-shadow:0 0 0 3px var(--bluel)}
+.rcard.dim{opacity:.4}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:#fbfcfe;border:.5px solid var(--line);border-radius:11px;padding:12px 14px}
+.stat .k{font-size:11.5px;color:var(--ink3);margin-bottom:2px}
+.stat .v{font-family:var(--mono);font-size:20px;font-weight:600;color:var(--brand);line-height:1.25}
+.stat .u{font-size:11px;color:var(--ink3);margin-left:2px;font-weight:400}
+.stat .d{font-size:11px;color:var(--ink3);margin-top:2px}
+.verdict{margin-top:15px;padding:12px 15px;border-radius:11px;font-size:13px;line-height:1.8;
+  border:.5px solid;border-left-width:4px}
+.verdict.ok{background:#eef8f2;border-color:#bfe3cf;border-left-color:var(--green);color:#14532d}
+.verdict.warn{background:#fdf4e7;border-color:#f0d9b3;border-left-color:var(--amber);color:#6b3f0b}
+.verdict.bad{background:#fdeeee;border-color:#f4c9ca;border-left-color:var(--red);color:#7a1c1f}
+.verdict b{font-weight:600}
+.verdict code{font-family:var(--mono);font-size:11.5px;background:rgba(255,255,255,.6);padding:1px 5px;border-radius:4px}
+</style>
+</head>
+<body data-page-node-id="vlr4TwhZT9J9Iz65hzdBDb">
+<div class="wrap" data-page-node-id="vKNtMXidrtHasFjUq88Psq">
+
+<header class="hd" data-page-node-id="uM3m1cADbEuurLL8FdNtAB">
+  <h1 data-page-node-id="oGSKOt4g8IkbN92UbIdcTu">语义切分：滑动窗口、novelty 与 threshold 的关系</h1>
+  <p data-page-node-id="bJsqAcEPnWpuLh5I32D9Jz">对每句话算一个「语义突变度」novelty，超过阈值就在那里切开。<b data-page-node-id="jT3gHu60cOI7xVVCXa9q4b">关键在于阈值不是固定值，而是从全篇 novelty 分布里现算出来的 μ + λσ</b> —— 所以同一段文字换一段语料，切分点会自动跟着移动。</p>
+  <div class="tags" data-page-node-id="mokjD3K5JpVMoWo52HnGcH">
+    <span class="tag" data-page-node-id="c2C8BeKOiqWAAPznLWtrlF">novelty = 1 − cos(eᵢ, ref)</span>
+    <span class="tag" data-page-node-id="44OdULRUlXfQtdbd5EVfRR">ref = 滑动窗口均值</span>
+    <span class="tag" data-page-node-id="9Qt1jaZwfGRRy6ZHeUMhal">threshold = μ + λσ</span>
+    <span class="tag" data-page-node-id="4x8JROPhfLTGVugifBWjMV">15 句 · 4 主题</span>
+  </div>
+</header>
+
+<section class="card" data-page-node-id="TGk4E8ona2ThEmhdjEHJKS">
+  <h2 data-page-node-id="NuxfJXe6RuS12vLsBXIwmn">① 调参 <span class="n" data-page-node-id="3VHfFEKGcEkiiIAyBTUmeo">window_size · lambda_std</span></h2>
+  <p class="sub" data-page-node-id="9doXOOW3ZB6xd0wyGeprNp">窗口半径 <code data-page-node-id="jy10iME5o58Tr9JR1u7kru">w</code> 决定「前文语境」取多宽；灵敏度 <code data-page-node-id="snBakGMcSEiNOloKKNpcSz">λ</code> 决定阈值离均值多远。<b data-page-node-id="S1zxacnoohdIHWDoBh2Kwr">两个都改，切分结果会当场变</b>。按钮上标注的是该档在当前 λ 下的实际块数。</p>
+  <div class="ctrl" data-page-node-id="dQu4bH6Pqhc96MX8YY0CiQ">
+    <div data-page-node-id="Jh30Efhw3o1RPY5Zcycwki">
+      <div class="lab" data-page-node-id="tj6g0M5Rqd4m4uk8m89feG"><span data-page-node-id="UXX13UkbwvZOZXBTZPkP3d">窗口半径 w（句）</span><span class="v" id="vw" data-page-node-id="S6OoE1NN16Np8vDGcJJ39P">2</span></div>
+      <div class="seg" id="segw" data-page-node-id="V1UHtRYf3YBXcNJ27HUrZY"></div>
+    </div>
+    <div data-page-node-id="fuEFKFigsyDjv00UrNNIvW">
+      <div class="lab" data-page-node-id="kvISpuQDJeAt96gCzqKWZl"><span data-page-node-id="5QVLMMwlym9ELcHzZOJF8l">灵敏度 λ</span><span class="v" id="vlam" data-page-node-id="J0KPPQqGE8PStPkxzRDjtA">0.80</span></div>
+      <input type="range" id="lam" min="0" max="2.5" step="0.05" value="0.8" data-page-node-id="TBCPYYzQye1LnZtzuCjBRx">
+    </div>
+  </div>
+  <div class="formula" id="fml" data-page-node-id="dnQhX796M8sxiiXtOFbJH3"></div>
+</section>
+
+<section class="card" data-page-node-id="JoKiyJhLiRvMAGkNEJo03M">
+  <h2 data-page-node-id="Nofa3KrzBDe1Eide7GE8BM">② 核心图解 <span class="n" data-page-node-id="eZLiGpoRWYPqwdRs9daTCE">sentence strip · semantic space · novelty curve</span></h2>
+  <p class="sub" data-page-node-id="IRv3h98y4xaSaSNuWDEGcG">三个视图看同一件事：句子上<span style="color:var(--blue)" data-page-node-id="XuVZzMrfeyEjZ5g6YX5C13">划下划线的</span>是被滑动窗口覆盖的邻居；单位圆里那根 <b data-page-node-id="ZNI2QwtcHjN86eEMcaKinS">ref</b> 就是它们的平均方向；柱状图里它的高度是否够越过虚线，决定了这里切不切。</p>
+  <div class="strip" id="strip" data-page-node-id="BkLZXT6QgLLEuinGwRE9w3"></div>
+  <div class="legend" data-page-node-id="vB9usw2kC9790DnK6jYpAA">
+    <span data-page-node-id="CWlcs0rNaWkr8DDJFWBz5h"><i style="background:#dceaf8" data-page-node-id="rZqE7hG5b8uC11dcMS1jAp"></i>底色 = 所属块</span>
+    <span data-page-node-id="SWFiIXt7oyqI1l3f4ozmWK"><i style="background:var(--blue)" data-page-node-id="olAfUWtulnj81IPVC6TxBO"></i>下划线 = 落在滑动窗口内</span>
+    <span data-page-node-id="jqQwmFAW4pd6d84AUj9uDa"><i style="background:var(--brand)" data-page-node-id="eWICEBzyJJoEj5u0svm3lg"></i>深蓝 = 当前选中的句子</span>
+    <span data-page-node-id="yCt06ijccLDVj3GsrhijsV"><i style="background:var(--red);width:3px;border-radius:2px" data-page-node-id="yUBWNV9E0YHPhNh7pxBFsJ"></i>竖线 = 切分点</span>
+  </div>
+  <div class="winnote" id="winnote" data-page-node-id="7GM1H0NXVVDesbZyC1uNIV"></div>
+
+  <div class="coregrid" data-page-node-id="N9uo62w4qg5iNoYFQdheSW">
+    <div class="panel" data-page-node-id="8njxPeFOVh0mrjTZp2kWIf">
+      <h3 data-page-node-id="t5Y0spJC3JsknsB8vCndgY">语义空间（角度示意）</h3>
+      <p class="ph" data-page-node-id="qMeHvnBR6xWV15nFeEQLZ1">只保留 eᵢ 与 ref 的夹角这一个量，角度是真实值。琥珀虚线是阈值对应的临界角 θ*，ref 越过它 → 此处切。</p>
+      <div id="space" data-page-node-id="Om5kAHF9FwCXZsiWvf53cd"></div>
+    </div>
+    <div class="panel" data-page-node-id="mODMVfx06AOqdtBuR1rAgL">
+      <h3 data-page-node-id="PFRE7Ha9gAjBmBBTKFBf5Y">novelty 逐句分布</h3>
+      <p class="ph" data-page-node-id="TArxK6KFL3dNbVk1DUIqdv">每根柱子是一句话的 novelty；越线即为切分候选。点柱子可切换当前句。</p>
+      <div id="curve" data-page-node-id="7sicgWzCbkGytyKZTXaQtj"></div>
+      <div class="cvlg" data-page-node-id="qyWK7XlB1TLukrLpG4BrVZ">
+        <span data-page-node-id="R3Uo6oEL6evQAgH4YH5x1f"><i style="background:#2f5f96" data-page-node-id="QPuU27FtTcUer8BEdcnGDw"></i>未越线</span>
+        <span data-page-node-id="uUlSuslXCeWPwcn5sh7XeT"><i style="background:var(--red)" data-page-node-id="crhaMzGkDOkTCmCmvLBLaC"></i>越过阈值 → 切</span>
+        <span data-page-node-id="xKKzFYzPobW3Ts6WZbjaML"><i style="background:var(--ink3)" data-page-node-id="cndfiQs54utoq5qXVXwMds"></i>μ 均值线</span>
+        <span data-page-node-id="V3Dim4pAxFOW3Q0K1Cy2q5"><i style="background:var(--amber)" data-page-node-id="zEkn6exqaVvEcB1mxXUfhQ"></i>threshold 线</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="card" data-page-node-id="nmTWIflBhzBZbZTpBFW93p">
+  <h2 data-page-node-id="2Kr0Xm6UJND76sK5AxsK2a">③ 切分结果 <span class="n" data-page-node-id="D2TOw270WdE5yNhU3dg34D">chunks</span></h2>
+  <p class="sub" data-page-node-id="04hSicN6oQbkCq3VXHlEwS">代码实际返回的块列表。悬停任一卡片，句子上对应的片段会一起高亮。</p>
+  <div class="rcards" id="rcards" data-page-node-id="MzmyYHo0GP3WkNNNLpA34C"></div>
+</section>
+
+<section class="card" data-page-node-id="ESn7smaieJcGpDSWJC8Rm8">
+  <h2 data-page-node-id="llY0VCIOMwGjADipgLX5VS">④ 指标与结论 <span class="n" data-page-node-id="EPVP5z9YA2MOGjUvEq6sU0">stats &amp; verdict</span></h2>
+  <div class="stats" id="stats" data-page-node-id="kjnsIHfzn2HiNYoddV4hlu"></div>
+  <div class="verdict" id="verdict" data-page-node-id="NchuxhCRHa9IZd4sEAjb4P"></div>
+</section>
+
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   1. 示例语料：15 句，横跨 4 个互不相关的主题
+   主题边界（真实切点）：第 4、8、12 句之后
+   ============================================================ */
+var SENTS = [
+  "向量检索把文本映射成高维空间中的一个点",
+  "语义相近的句子，在这个空间里的方向也相近",
+  "因此可以用夹角余弦来衡量两句话的相似程度",
+  "检索时取与问题向量最接近的几个片段返回",
+  "面团需要经过充分揉制才能形成面筋网络",
+  "发酵温度通常控制在二十八度左右比较合适",
+  "烤箱预热到两百度后，中层烘烤约二十五分钟",
+  "出炉后要立刻脱模，否则底部容易回潮",
+  "地铁线路的走向要同时考虑客流走廊与地质条件",
+  "换乘站的站台宽度决定了高峰期的疏散能力",
+  "盾构区间需要定期监测地表沉降",
+  "票价机制往往与财政补贴政策绑定",
+  "回到文本处理，分块的粒度直接影响检索命中率",
+  "块太大时噪声多，块太小时上下文又不够用",
+  "这正是语义切分想要解决的权衡问题"
+];
+var TOPIC_AT    = [0, 4, 8, 12];
+var TOPIC_NAMES = ["向量检索", "面包烘焙", "地铁工程", "文本分块"];
+var TRUE_CUTS   = [4, 8, 12];          // 在这几句「之后」切，与代码的 flush(i+1) 对应
+
+/* ============================================================
+   2. 造向量：8 维，固定种子 → 每次打开结果完全一致
+   每个主题一个中心方向，句子 = 中心 + 抖动后归一化
+   主题 4 与主题 3 的夹角特意收小，制造一个「弱切换点」
+   ============================================================ */
+var D = 8;
+function lcg(seed){ var s = seed >>> 0; return function(){ s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+var rnd = lcg(20260928);
+function nrm(v){ var m = 0, k; for(k = 0; k < v.length; k++) m += v[k] * v[k]; m = Math.sqrt(m) || 1; return v.map(function(x){ return x / m; }); }
+function dot(a, b){ var s = 0, k; for(k = 0; k < a.length; k++) s += a[k] * b[k]; return s; }
+
+var AXES = [
+  [1, 0.14, 0.10, 0, 0, 0, 0, 0],
+  [-0.14, 1, 0.16, 0.06, 0, 0, 0, 0],
+  [0, -0.16, 1, 0.10, 0.05, 0, 0, 0],
+  [0, 0, 0.20, 0.95, 0.06, 0, 0, 0]
+].map(nrm);
+
+var JITTER = 0.24;                     // 主题内抖动幅度：越大 → 同主题句子越不像
+var EMB = SENTS.map(function(_, i){
+  var t = 0;
+  while (t + 1 < TOPIC_AT.length && TOPIC_AT[t + 1] <= i) t++;
+  var noise = [], k;
+  for(k = 0; k < D; k++) noise.push((rnd() * 2 - 1) * JITTER);
+  return nrm(AXES[t].map(function(x, k2){ return x + noise[k2]; }));
+});
+
+/* ============================================================
+   3. 逐句算 novelty —— 严格复刻原代码
+      ref = rolling_mean(emb, i-1, w)
+      切片是「左闭右开」[i-1-w, i-1+w+1)，右端取不到
+      ⇒ 实际覆盖下标 [i-1-w, i+w-1]，共 2w+1 句（越界时收缩）
+   ============================================================ */
+function winSpan(n, w, i){
+  var s = i === 0 ? 0 : Math.max(0, i - 1 - w);
+  var e = i === 0 ? 1 : Math.min(n, i - 1 + w + 1);
+  return [s, e];
+}
+
+function winRange(n, w, i){
+  var sp = winSpan(n, w, i);
+  return [sp[0], sp[1] - 1];
+}
+
+function compute(w){
+  var n = EMB.length, nov = [], wins = [], i, k, d;
+  for(i = 0; i < n; i++){
+    var sp = winSpan(n, w, i), s = sp[0], e = sp[1];
+    var ref = new Array(D).fill(0);
+    for(k = s; k < e; k++) for(d = 0; d < D; d++) ref[d] += EMB[k][d];
+    for(d = 0; d < D; d++) ref[d] /= (e - s);
+    var m = Math.sqrt(ref.reduce(function(a, x){ return a + x * x; }, 0)) || 1;
+    var cos = dot(EMB[i], ref) / m;
+    nov.push(1 - cos);
+    wins.push(winRange(n, w, i));
+  }
+  var mu = nov.reduce(function(a, b){ return a + b; }, 0) / n;
+  var varSum = nov.reduce(function(a, b){ return a + (b - mu) * (b - mu); }, 0) / n;
+  var sigma = Math.sqrt(varSum) + 1e-8;
+  return { nov: nov, mu: mu, sigma: sigma, wins: wins };
+}
+
+/* ============================================================
+   4. 单遍扫描成块 —— 复刻原代码的 flush 逻辑
+      min_chars=20 / max_chars=1000 用的是 main 里的实参
+   ============================================================ */
+var MIN_CHARS = 20, MAX_CHARS = 1000;
+
+function chunkify(nov, threshold){
+  var n = SENTS.length, chunks = [], cuts = [], buf = "", start = 0;
+  function flush(end){
+    if (buf.trim()) chunks.push({ text: buf, start: start, end: end - 1 });
+    buf = ""; start = end;
+  }
+  for(var i = 0; i < n; i++){
+    var s = SENTS[i];
+    // 切分口 A：超硬上限（本例总长 281 < 1000，不会触发，保留以忠实呈现逻辑）
+    if (buf.length + s.length > MAX_CHARS && buf.length >= MIN_CHARS) flush(i);
+    buf += s;
+    // 切分口 B：长度达标 + 新颖度越过相对阈值
+    if (buf.length >= MIN_CHARS && nov[i] > threshold){ flush(i + 1); cuts.push(i); }
+  }
+  if (buf) flush(n);   // 切分口 C：收尾
+  return { chunks: chunks, cuts: cuts };
+}
+
+function blockColor(idx, alpha){
+  return "hsl(" + ((160 + idx * 47) % 360) + " 62% " + alpha + "%)";
+}
+
+/* ============================================================
+   5. 渲染：句子色带（看滑动窗口）
+   ============================================================ */
+function topicOf(i){
+  var t = 0;
+  while (t + 1 < TOPIC_AT.length && TOPIC_AT[t + 1] <= i) t++;
+  return t;
+}
+
+function renderStrip(state){
+  var cutSet = {}, owner = new Array(SENTS.length).fill(-1), i;
+  state.cuts.forEach(function(c){ cutSet[c] = 1; });
+  state.chunks.forEach(function(c, bi){ for(var k = c.start; k <= c.end; k++) owner[k] = bi; });
+  var win = state.wins[state.cur];
+  var out = "";
+  for(i = 0; i < SENTS.length; i++){
+    if (i > 0 && cutSet[i - 1]) out += '<span class="cut"></span>';
+    var cls = "sw";
+    if (i >= win[0] && i <= win[1]) cls += " inwin";
+    if (i === state.cur) cls += " cur";
+    var bg = owner[i] >= 0 ? blockColor(owner[i], 85) : "#eef1f5";
+    out += '<span class="' + cls + '" data-i="' + i + '" style="background-color:' + bg + '" '
+         + 'title="第 ' + i + ' 句 · ' + TOPIC_NAMES[topicOf(i)] + '">' + SENTS[i] + '</span>';
+  }
+  return out;
+}
+
+/* ============================================================
+   6. 渲染：语义空间单位圆（看 novelty 的几何含义）
+      θ = arccos(1 − novelty) 是真实角度；θ* 是阈值的临界角
+   ============================================================ */
+function renderSpace(state){
+  var i = state.cur;
+  var cosV = Math.max(-1, Math.min(1, 1 - state.nov[i]));
+  var theta = Math.acos(cosV);
+  var cosS = Math.max(-1, Math.min(1, 1 - state.threshold));
+  var thetaS = Math.acos(cosS);
+  var over = state.nov[i] > state.threshold;
+
+  var cx = 125, cy = 122, R = 92;
+  var ex = cx + R, ey = cy;
+  var rx = cx + R * Math.cos(theta), ry = cy - R * Math.sin(theta);
+  var sx = cx + R * Math.cos(thetaS), sy = cy - R * Math.sin(thetaS);
+  var ar = 42;
+  var ax = cx + ar * Math.cos(theta), ay = cy - ar * Math.sin(theta);
+
+  function tri(x, y, ang, len, wd){
+    var tx = x + len * Math.cos(ang), ty = y - len * Math.sin(ang);
+    var px = -Math.sin(ang) * wd, py = -Math.cos(ang) * wd;
+    return '<polygon points="' + tx.toFixed(1) + ',' + ty.toFixed(1) + ' '
+      + (x + px).toFixed(1) + ',' + (y + py).toFixed(1) + ' '
+      + (x - px).toFixed(1) + ',' + (y - py).toFixed(1) + '" fill="COL"/>';
+  }
+  var refCol = over ? "#e5484d" : "#185fa5";
+  var eTri = tri(ex, ey, 0, 9, 5).replace("COL", "#003366");
+  var rTri = tri(rx, ry, theta, 9, 5).replace("COL", over ? "#e5484d" : "#185fa5");
+
+  var eLabX = cx + 0.5 * R, eLabY = cy - 13;
+  var rLabX = cx + 0.5 * R * Math.cos(theta);
+  var rLabY = theta < 0.21 ? cy + 18 : cy - 0.5 * R * Math.sin(theta) - 13;
+
+  var svg = '<svg viewBox="0 0 250 250" role="img">'
+    + '<title>eᵢ 与 ref 的夹角</title>'
+    + '<desc>深蓝箭头是当前句向量，蓝或红箭头是滑动窗口均值向量，两者夹角 θ 满足 novelty = 1 − cos θ</desc>'
+    + '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="#fbfdff" stroke="#dfe6ee" stroke-width="0.8"/>'
+    + '<line x1="' + cx + '" y1="' + cy + '" x2="' + sx.toFixed(1) + '" y2="' + sy.toFixed(1)
+      + '" stroke="#c2701a" stroke-width="0.9" stroke-dasharray="4 4"/>'
+    + '<line x1="' + cx + '" y1="' + cy + '" x2="' + ex + '" y2="' + ey + '" stroke="#003366" stroke-width="2.2"/>'
+    + eTri
+    + '<line x1="' + cx + '" y1="' + cy + '" x2="' + rx.toFixed(1) + '" y2="' + ry.toFixed(1)
+      + '" stroke="' + refCol + '" stroke-width="2.2"/>'
+    + rTri
+    + '<path d="M' + (cx + ar) + ' ' + cy + ' A' + ar + ' ' + ar + ' 0 0 0 ' + ax.toFixed(1) + ' ' + ay.toFixed(1)
+      + '" fill="none" stroke="' + refCol + '" stroke-width="1.4" opacity="0.85"/>'
+    + '<circle cx="' + cx + '" cy="' + cy + '" r="2.6" fill="#0f1b2d"/>'
+    + '<text x="' + eLabX.toFixed(1) + '" y="' + eLabY + '" font-size="11.5" fill="#003366" text-anchor="middle"'
+      + ' paint-order="stroke" stroke="#fff" stroke-width="3">e&#7522; 当前句</text>'
+    + '<text x="' + rLabX.toFixed(1) + '" y="' + rLabY.toFixed(1) + '" font-size="11.5" fill="' + refCol
+      + '" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="3">ref 窗口均值</text>'
+    + '<text x="' + (cx + 1.09 * R * Math.cos(thetaS)).toFixed(1) + '" y="'
+      + (cy - 1.09 * R * Math.sin(thetaS) + 4).toFixed(1) + '" font-size="11" fill="#c2701a" text-anchor="middle"'
+      + ' paint-order="stroke" stroke="#fff" stroke-width="3">θ*</text>'
+    + '</svg>';
+
+  var rows = ''
+    + '<div style="margin-top:8px;border-top:.5px solid #eef2f8;padding-top:8px;font-family:var(--mono);font-size:11px;color:var(--ink2);line-height:1.85">'
+    + '<div>θ = <b style="color:' + refCol + '">' + (theta * 180 / Math.PI).toFixed(1) + '°</b>'
+      + ' 　cos θ = ' + cosV.toFixed(3) + '</div>'
+    + '<div>novelty = 1 − cos θ = <b style="color:' + refCol + '">' + state.nov[i].toFixed(3) + '</b></div>'
+    + '<div>临界角 θ* = ' + (thetaS * 180 / Math.PI).toFixed(1) + '°　'
+      + (over ? '<span style="color:#e5484d">已越线 → 此处切</span>'
+              : '<span style="color:#1a7f52">未越线 → 不切</span>') + '</div>'
+    + '</div>';
+  return svg + rows;
+}
+
+/* ============================================================
+   7. 渲染：novelty 柱状图 + μ 线 + threshold 线
+   ============================================================ */
+function renderCurve(state){
+  var n = state.nov.length;
+  var W = 640, H = 252, L = 40, Rt = 14, T = 22, B = 42;
+  var pw = W - L - Rt, ph = H - T - B;
+  var ymax = Math.max(Math.max.apply(null, state.nov), state.threshold) * 1.16;
+  var slot = pw / n, bw = slot * 0.54;
+  function Y(v){ return T + ph - (v / ymax) * ph; }
+  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">'
+    + '<title>逐句 novelty 与阈值</title><desc>每根柱子代表一句话的 novelty，越过闸值线的句子会被切分</desc>';
+
+  var t, x0, x1, tint;
+  for(t = 0; t < TOPIC_AT.length; t++){
+    x0 = L + TOPIC_AT[t] * slot;
+    x1 = L + (t + 1 < TOPIC_AT.length ? TOPIC_AT[t + 1] : n) * slot;
+    tint = t % 2 ? "#fdfaf5" : "#f7fafd";
+    s += '<rect x="' + x0.toFixed(1) + '" y="' + T + '" width="' + (x1 - x0).toFixed(1) + '" height="' + ph + '" fill="' + tint + '"/>';
+    s += '<text x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (T + ph + 34) + '" font-size="10.5" fill="#8b9aad" text-anchor="middle">'
+       + TOPIC_NAMES[t] + '</text>';
+  }
+
+  s += '<line x1="' + L + '" y1="' + (T + ph) + '" x2="' + (W - Rt) + '" y2="' + (T + ph) + '" stroke="#dde5ee" stroke-width="1"/>';
+
+  var my = Y(state.mu), ty = Y(state.threshold);
+  s += '<line x1="' + L + '" y1="' + my.toFixed(1) + '" x2="' + (W - Rt) + '" y2="' + my.toFixed(1)
+     + '" stroke="#8b9aad" stroke-width="0.9" stroke-dasharray="3 4"/>';
+  s += '<text x="' + (L + 3) + '" y="' + (my - 5).toFixed(1) + '" font-size="10.5" fill="#5b6b80">μ = ' + state.mu.toFixed(3) + '</text>';
+  s += '<line x1="' + L + '" y1="' + ty.toFixed(1) + '" x2="' + (W - Rt) + '" y2="' + ty.toFixed(1)
+     + '" stroke="#c2701a" stroke-width="1.5" stroke-dasharray="7 4"/>';
+  s += '<text x="' + (W - Rt - 2) + '" y="' + (ty - 6).toFixed(1) + '" font-size="10.5" fill="#c2701a" text-anchor="end"'
+     + ' paint-order="stroke" stroke="#fff" stroke-width="3">threshold = μ + λσ = ' + state.threshold.toFixed(3) + '</text>';
+
+  for(var i = 0; i < n; i++){
+    var bx = L + i * slot + (slot - bw) / 2;
+    var by = Y(state.nov[i]);
+    var bh = Math.max(1.5, T + ph - by);
+    var on = state.nov[i] > state.threshold;
+    var fill = on ? "#e5484d" : "#003366";
+    if (!on) fill = "#2f5f96";
+    s += '<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1)
+       + '" rx="2.5" fill="' + fill + '" data-i="' + i + '" data-v="' + state.nov[i].toFixed(4)
+       + '" style="cursor:pointer" opacity="' + (state.cur === i ? "1" : "0.82") + '"/>';
+    if (state.cur === i) {
+      s += '<rect x="' + (bx - 3).toFixed(1) + '" y="' + (by - 3).toFixed(1) + '" width="' + (bw + 6).toFixed(1)
+         + '" height="' + (bh + 3).toFixed(1) + '" rx="4" fill="none" stroke="#003366" stroke-width="1.6"/>';
+    }
+    s += '<text x="' + (bx + bw / 2).toFixed(1) + '" y="' + (T + ph + 15) + '" font-size="10.5" fill="'
+       + (state.cur === i ? "#003366" : "#8b9aad") + '" text-anchor="middle" font-weight="'
+       + (state.cur === i ? "600" : "400") + '">' + i + '</text>';
+  }
+  s += '</svg>';
+  return s;
+}
+
+/* ============================================================
+   8. 渲染：结果卡片 / 指标 / 结论
+   ============================================================ */
+function renderCards(state){
+  if (!state.chunks.length) return '<div style="color:var(--ink3);font-size:13px">没有产出任何块</div>';
+  return state.chunks.map(function(c, bi){
+    return '<div class="rcard" data-blk="' + bi + '">'
+      + '<div class="rh"><span class="dot" style="background:' + blockColor(bi, 45) + '"></span>'
+      + '<span class="no">chunk ' + bi + '</span></div>'
+      + '<div class="txt">' + c.text + '</div>'
+      + '<div class="meta">句 ' + c.start + '–' + c.end + ' · ' + c.text.length
+      + ' 字符 · 主题：' + TOPIC_NAMES[topicOf(c.start)] + '</div></div>';
+  }).join("");
+}
+
+function judge(cuts){
+  var S = {}, hit = [], miss = [], fake = [];
+  cuts.forEach(function(c){ S[c] = 1; });
+  TRUE_CUTS.forEach(function(c){ (S[c] ? hit : miss).push(c); });
+  cuts.forEach(function(c){ if (TRUE_CUTS.indexOf(c) < 0) fake.push(c); });
+  return { hit: hit, miss: miss, fake: fake };
+}
+
+function renderStats(state){
+  var j = judge(state.cuts);
+  var items = [
+    { k: "切出的块数", v: state.chunks.length, u: "块", d: "chunks.length" },
+    { k: "切分点", v: state.cuts.length, u: "处", d: state.cuts.length ? "第 " + state.cuts.join("、") + " 句之后" : "整篇未切" },
+    { k: "阈值 threshold", v: state.threshold.toFixed(3), u: "", d: "μ " + state.mu.toFixed(3) + " · σ " + state.sigma.toFixed(3) },
+    { k: "命中真实边界", v: j.hit.length + "/" + TRUE_CUTS.length, u: "", d: "误切 " + j.fake.length + " 处" }
+  ];
+  return items.map(function(o){
+    return '<div class="stat"><div class="k">' + o.k + '</div>'
+      + '<div class="v">' + o.v + (o.u ? '<span class="u">' + o.u + '</span>' : '') + '</div>'
+      + '<div class="d">' + o.d + '</div></div>';
+  }).join("");
+}
+
+function renderVerdict(state){
+  var j = judge(state.cuts), cls, msg;
+  var th = state.threshold.toFixed(3);
+  var overN = state.nov.filter(function(v){ return v > state.threshold; }).length;
+  var held = overN - state.cuts.length;
+  if (!j.miss.length && !j.fake.length){
+    cls = "ok";
+    msg = "<b>" + j.hit.length + " 处主题切换全部命中</b>，共切成 " + state.chunks.length
+        + " 块，没有多余切分。此时 threshold = " + th
+        + " 正好落在「主题内波动」（约 0.05）与「主题切换」（约 0.2–0.3）之间的空档里 —— 这就是相对阈值想要的效果。";
+  } else if (j.miss.length && !j.fake.length){
+    cls = "warn";
+    msg = "<b>漏掉 " + j.miss.length + " 处真实边界</b>（第 " + j.miss.join("、") + " 句之后）。"
+        + "λ 偏大 → threshold = " + th + " 被抬得过高，连最强的语义切换都没够到线，块被合并了。";
+  } else if (!j.miss.length && j.fake.length){
+    cls = "bad";
+    msg = "<b>误切 " + j.fake.length + " 处</b>（第 " + j.fake.join("、") + " 句之后）。"
+        + "λ 偏小 → threshold = " + th + " 压到主题内正常波动的高度，把「同一话题内部换了个说法」也当成了切换。";
+  } else {
+    cls = "bad";
+    msg = "<b>既漏检又误切</b>：漏掉第 " + j.miss.join("、") + " 句之后的边界，同时在第 "
+        + j.fake.join("、") + " 句之后多切了 " + j.fake.length + " 刀。"
+        + "说明阈值这条线没法同时盖住两侧 —— 通常意味着语料本身主题切换的强弱差异太大。";
+  }
+  var extra = '<div style="margin-top:7px;font-size:12.5px;opacity:.88">'
+    + '越过阈值只是「候选」，真落刀还要过块长硬约束 <code>min_chars = ' + MIN_CHARS + '</code>：'
+    + '缓冲区不足 ' + MIN_CHARS + ' 字符时一律不切。此刻 ' + overN + ' 句越线、' + state.cuts.length + ' 处成切，'
+    + (held > 0
+        ? '差的那 <b>' + held + ' 句</b>就是被它拦下的 —— 上一刀切完后该句单独成缓冲、长度不足 '
+          + MIN_CHARS + ' 字，所以红柱子不一定都变成切点。'
+        : '全部落在长度达标的缓冲里，这条约束没有介入。')
+    + '</div>';
+  return { cls: cls, html: msg + extra };
+}
+
+function renderFormula(state){
+  var win = state.wins ? state.wins[state.cur] : [0, 0];
+  var overN = state.nov.filter(function(v){ return v > state.threshold; }).length;
+  return '<div>ref = mean( e[<em>' + win[0] + '</em> … <em>' + win[1] + '</em>] )'
+    + '　<span style="color:var(--ink3)">← 切片 [i−1−w, i+w)，右端取不到 ⇒ 覆盖 '
+    + win[0] + '–' + win[1] + ' 共 ' + (win[1] - win[0] + 1) + ' 句，'
+    + '<b style="color:var(--amber)">当前句 e' + state.cur + ' 也在里面</b></span></div>'
+    + '<div>novelty[i] = 1 − cos( e<sub>i</sub>, ref )</div>'
+    + '<div style="margin-top:4px;border-top:.5px dashed #dde5ee;padding-top:4px">'
+    + 'μ = <em>' + state.mu.toFixed(4) + '</em>　σ = <em>' + state.sigma.toFixed(4) + '</em>　λ = <em>' + state.lam.toFixed(2) + '</em></div>'
+    + '<div>threshold = μ + λσ = <span class="hl">' + state.threshold.toFixed(4) + '</span>'
+    + '　<span style="color:var(--ink3)">（' + overN + ' 句越线 → ' + state.cuts.length + ' 处成切）</span></div>';
+}
+
+function segwHTML(state){
+  var h = "";
+  for(var w = 1; w <= 4; w++){
+    var c = compute(w);
+    var th = c.mu + state.lam * c.sigma;
+    var blk = chunkify(c.nov, th).chunks.length;
+    h += '<button type="button" data-w="' + w + '" class="' + (w === state.w ? "on" : "") + '">w=' + w
+       + '<span class="bp">' + blk + ' 块</span></button>';
+  }
+  return h;
+}
+
+/* ============================================================
+   9. 全量重绘
+   ============================================================ */
+var $ = function(id){ return document.getElementById(id); };
+
+function paint(state){
+  if (state.cur >= SENTS.length) state.cur = 0;
+  var win = state.wins[state.cur];
+
+  $("strip").innerHTML = renderStrip(state);
+  $("space").innerHTML = renderSpace(state);
+  $("curve").innerHTML = renderCurve(state);
+  $("rcards").innerHTML = renderCards(state);
+  $("stats").innerHTML = renderStats(state);
+
+  var fut = win[1] - state.cur;
+  $("winnote").innerHTML = '当前第 <b>' + state.cur + '</b> 句（' + TOPIC_NAMES[topicOf(state.cur)] + '）的窗口 = '
+    + '第 <b>' + win[0] + ' – ' + win[1] + '</b> 句，共 <b>' + (win[1] - win[0] + 1) + '</b> 句'
+    + '（下标区间 [i−1−w, i+w−1]：右端的 i+w 是开区间取不到的，所以窗口并不以当前句为中心）。'
+    + '<span class="warn">当前句自己也在窗口里</span>'
+    + (fut > 0
+        ? '，还往后多带了 <b>' + fut + '</b> 句「未来句」（下标 ' + (state.cur + 1) + ' – ' + win[1] + '）'
+        : '')
+    + ' —— ref 已被当前句「染」过一次色，novelty 天然被压低，阈值也跟着走低。';
+
+  var v = renderVerdict(state);
+  $("verdict").className = "verdict " + v.cls;
+  $("verdict").innerHTML = v.html;
+
+  $("fml").innerHTML = renderFormula(state);
+  $("vw").textContent = state.w;
+  $("vlam").textContent = state.lam.toFixed(2);
+  $("segw").innerHTML = segwHTML(state);
+}
+
+/* ============================================================
+   10. 交互：事件只绑一次，重绘只改 innerHTML
+   ============================================================ */
+function rebuild(state){
+  var c = compute(state.w);
+  state.nov = c.nov; state.mu = c.mu; state.sigma = c.sigma; state.wins = c.wins;
+  state.threshold = c.mu + state.lam * c.sigma;
+  var ch = chunkify(c.nov, state.threshold);
+  state.chunks = ch.chunks;
+  state.cuts = ch.cuts;
+}
+
+var state = { w: 2, lam: 0.8, cur: 4 };
+var qs = new URLSearchParams(location.search);
+if (qs.get("static") === "1") document.body.classList.add("noanim");
+if (qs.has("w")) state.w = Math.max(1, Math.min(4, parseInt(qs.get("w"), 10)));
+if (qs.has("lam")) state.lam = Math.max(0, Math.min(2.5, parseFloat(qs.get("lam"))));
+if (qs.has("i")) state.cur = Math.max(0, Math.min(SENTS.length - 1, parseInt(qs.get("i"), 10)));
+$("lam").value = state.lam;
+
+$("lam").addEventListener("input", function(){
+  state.lam = parseFloat(this.value);
+  rebuild(state);
+  paint(state);
+});
+
+document.addEventListener("click", function(e){
+  var t = e.target;
+  if (!t || !t.closest) return;
+  var sw = t.closest(".sw");
+  if (sw){ state.cur = parseInt(sw.dataset.i, 10); paint(state); return; }
+  var btn = t.closest("#segw button");
+  if (btn){ state.w = parseInt(btn.dataset.w, 10); rebuild(state); paint(state); return; }
+  var bar = t.closest("rect[data-i]");
+  if (bar){ state.cur = parseInt(bar.dataset.i, 10); paint(state); }
+});
+
+document.addEventListener("keydown", function(e){
+  if (e.key === "ArrowLeft" && state.cur > 0){ state.cur--; paint(state); }
+  else if (e.key === "ArrowRight" && state.cur < SENTS.length - 1){ state.cur++; paint(state); }
+});
+
+var lastHover = null;
+document.addEventListener("mouseover", function(e){
+  if (!e.target || !e.target.closest) return;
+  var card = e.target.closest(".rcard");
+  if (card === lastHover) return;
+  lastHover = card;
+  var blk = card ? parseInt(card.dataset.blk, 10) : -1;
+  var owned = {};
+  if (blk >= 0 && state.chunks[blk]){
+    for(var k = state.chunks[blk].start; k <= state.chunks[blk].end; k++) owned[k] = 1;
+  }
+  document.querySelectorAll(".rcard").forEach(function(el){
+    el.classList.toggle("hot", el === card);
+    el.classList.toggle("dim", !!card && el !== card);
+  });
+  document.querySelectorAll(".sw").forEach(function(el){
+    el.classList.toggle("hot", !!owned[parseInt(el.dataset.i, 10)]);
+  });
+});
+
+rebuild(state);
+paint(state);
+
+})();
+</script>
+</body>
+</html>

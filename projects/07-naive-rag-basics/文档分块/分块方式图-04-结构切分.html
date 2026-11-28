@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="EdRHtHqy3wQAI8lOCJZpcS">
+<head data-page-node-id="jJEWkxBTUxHMZC6OhyF2sn">
+<meta charset="UTF-8" data-page-node-id="4me3FRA6n6da6Z2mJwrhpd">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="E9sWKjlWjeSqglgha0P63Q">
+<title>④ 结构切分 · Structure-aware Chunking</title>
+<style>
+  :root{
+    --ink:#1a1d21; --ink2:#5b6470; --ink3:#8b95a3;
+    --bg:#f4f6f9; --card:#fff; --line:#e6e9ef;
+    --brand:#003366; --red:#e5484d; --redbg:#ffe1e2; --redink:#b4232a;
+    --ok:#1a7f52; --okbg:#e3f5ec; --amber:#c2701a; --amberbg:#fdeed9;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:36px 24px 64px;}
+
+  header{margin-bottom:26px;}
+  .eyebrow{font-size:12px;letter-spacing:1.6px;color:var(--ink3);font-weight:600;margin-bottom:10px;}
+  h1{font-size:27px;margin:0 0 10px;letter-spacing:-.3px;color:var(--brand);font-weight:700;}
+  h1 .en{font-size:14px;font-weight:500;color:var(--ink3);letter-spacing:.2px;margin-left:8px;}
+  .lede{margin:0 0 14px;color:var(--ink2);font-size:14.5px;max-width:830px;}
+  .tags{display:flex;gap:8px;flex-wrap:wrap;}
+  .tag{font-size:12px;padding:3px 10px;border-radius:20px;background:#eaeef4;color:#4a5566;font-weight:500;}
+  .tag.on{background:#e2ecf7;color:var(--brand);}
+  .tag.good{background:var(--okbg);color:var(--ok);}
+  .tag.warn{background:var(--redbg);color:var(--redink);}
+
+  .card{
+    background:var(--card);border-radius:14px;padding:22px 24px;
+    box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px -12px rgba(16,24,40,.14);
+    margin-bottom:18px;
+  }
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:4px;}
+  h2{font-size:15px;margin:0;font-weight:600;color:var(--ink);letter-spacing:.1px;}
+  .hint{font-size:12.5px;color:var(--ink3);margin:6px 0 0;}
+  .hint b{color:var(--ink2);font-weight:600;}
+
+  /* ---------- 切分层级选择器 ---------- */
+  .levels{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0 4px;}
+  .lvbtn{
+    font:inherit;cursor:pointer;text-align:left;border-radius:10px;padding:9px 10px 10px;
+    border:1px solid #dde3ec;background:#f8fafc;transition:border-color .16s,background .16s,box-shadow .16s;
+  }
+  .lvbtn .n{font-size:10.5px;font-weight:700;color:var(--ink3);font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px;}
+  .lvbtn .t{display:block;font-size:12.5px;font-weight:600;color:var(--ink);margin-top:2px;line-height:1.35;}
+  .lvbtn .d{display:block;font-size:10.5px;color:var(--ink3);margin-top:3px;font-variant-numeric:tabular-nums;}
+  .lvbtn:hover{border-color:#a9c1dc;background:#f2f7fd;}
+  .lvbtn.on{background:#e8f0f9;border-color:#5b87b5;box-shadow:inset 0 0 0 1px #5b87b5;}
+  .lvbtn.on .n,.lvbtn.on .t{color:var(--brand);}
+  .lvbtn.on .d{color:#3f6b9c;}
+
+  .ctrl-row{margin-top:16px;}
+  .ctrl-row label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--ink2);margin-bottom:8px;}
+  .ctrl-row label b{font-size:15px;color:var(--brand);font-variant-numeric:tabular-nums;font-weight:700;}
+  .ctrl-row label b i{font-style:normal;font-size:11.5px;color:var(--ink3);font-weight:500;}
+  input[type=range]{width:100%;accent-color:var(--brand);height:22px;cursor:pointer;margin:0;}
+  .ctrl-note{font-size:12.5px;color:var(--ink3);border-top:1px dashed var(--line);padding-top:12px;margin-top:16px;}
+
+  /* ---------- 原文展示 ---------- */
+  .src-body{
+    max-height:360px;overflow-y:auto;padding:12px 14px;
+    background:#fbfcfe;border:1px solid #eef1f6;border-radius:10px;
+    scrollbar-width:thin;
+  }
+  .src-body::-webkit-scrollbar{width:8px;}
+  .src-body::-webkit-scrollbar-thumb{background:#cfd6e0;border-radius:8px;}
+  .srow{
+    display:flex;gap:8px;align-items:flex-start;
+    padding:3px 8px 3px calc(10px + var(--d,0) * 16px);
+    border-radius:6px;transition:background .15s;
+  }
+  .srow .smark{
+    flex:0 0 auto;width:22px;text-align:center;font-size:9.5px;font-weight:700;
+    font-family:ui-monospace,Menlo,monospace;color:#8492a2;background:#eef1f5;
+    border-radius:4px;padding:1px 0;margin-top:2px;letter-spacing:.2px;
+  }
+  .srow .stext{font-size:12.5px;line-height:1.75;color:#39424e;min-width:0;}
+  .srow.t .stext{font-weight:600;color:#22303f;}
+  .srow.hl{background:#dceafb;box-shadow:inset 0 0 0 1px rgba(0,51,102,.30);}
+  .srow.hl .smark{background:#d3e4f7;color:#0b3d6e;}
+
+  /* ---------- 结构树 ---------- */
+  .tlegend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--ink3);margin:2px 0 12px;}
+  .tlegend span{display:inline-flex;align-items:center;gap:5px;}
+  .sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:0 0 auto;}
+  .sw.line{width:4px;height:14px;border-radius:2px;}
+  .sw.dash{width:0;height:14px;border-left:2px dashed #93a3b6;border-radius:0;}
+
+  .tree{margin-top:2px;}
+  .row{
+    display:grid;grid-template-columns:minmax(0,380px) minmax(64px,1fr) 58px 176px;
+    gap:9px;align-items:center;padding:5px 10px;border-radius:7px;
+    border-left:4px solid var(--cc,#dbe3ec);background:#fbfcfe;margin-bottom:4px;
+    transition:opacity .15s,background .15s,box-shadow .15s;
+  }
+  /* 缩进做在左侧列内部，这样「块长条」和「上限虚线」在所有行上都能对齐 */
+  .nleft{display:flex;align-items:center;gap:6px;min-width:0;padding-left:calc(var(--d,0) * 16px);}
+  .row.isroot{background:#f1f5fa;}
+  .row.hl{background:#e9f1fa;box-shadow:inset 0 0 0 1.5px rgba(0,51,102,.34);}
+  .tree.focus .row:not(.hl){opacity:.26;}
+  .mark{
+    flex:0 0 auto;width:24px;text-align:center;font-size:10px;font-weight:700;
+    font-family:ui-monospace,Menlo,monospace;padding:1px 0;border-radius:4px;
+    background:#eef1f5;color:#7c8a9b;letter-spacing:.2px;
+  }
+  .mark.h{background:#e2ecf7;color:var(--brand);}
+  .cnum{
+    flex:0 0 auto;width:42px;box-sizing:border-box;text-align:center;
+    font-size:9.5px;font-weight:700;color:#fff;padding:1px 0;border-radius:9px;letter-spacing:.2px;
+  }
+  .name{font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+  .row.abs .name{font-weight:400;font-size:12.5px;color:#54606e;}
+  .barwrap{display:block;min-width:0;}
+  .bar{display:block;position:relative;height:9px;background:#eef2f7;border-radius:5px;}
+  .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;transition:width .2s ease;}
+  .bar u{position:absolute;left:66.667%;top:-2px;bottom:-2px;width:0;border-left:1.5px dashed #8e9dae;}
+  .len{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums;text-align:right;}
+  .rtag{font-size:10.5px;padding:2px 8px;border-radius:20px;white-space:nowrap;justify-self:end;}
+  .rtag.ok{background:var(--okbg);color:var(--ok);}
+  .rtag.over{background:var(--redbg);color:var(--redink);}
+  .rtag.merge{background:var(--amberbg);color:var(--amber);}
+  .rtag.abs{background:#eef1f5;color:#8492a2;}
+  .rtag.above{background:#f3f5f8;color:#7c8a9b;border:1px dashed #d3dbe4;}
+  /* 切分层之上的骨架节点：不成为块，只用虚线左边条区分 */
+  .row.above{border-left-style:dashed;border-left-color:#c9d3de;background:#fdfdfe;}
+  .row.above .name{font-weight:600;color:#55616e;}
+  .row.above .mark{background:#f1f4f7;color:#93a0ae;}
+  .row.above .len{color:#a6b2bf;}
+  /* ---------- 块卡片 ---------- */
+  .chunklist{display:flex;gap:10px;overflow-x:auto;padding:16px 2px 8px;scrollbar-width:thin;}
+  .chunklist::-webkit-scrollbar{height:8px;}
+  .chunklist::-webkit-scrollbar-thumb{background:#cfd6e0;border-radius:8px;}
+  .chunk{
+    flex:0 0 176px;width:176px;border-radius:10px;
+    border:1px solid var(--c2,#ccd);background:#fff;overflow:hidden;
+    display:flex;flex-direction:column;transition:box-shadow .16s,transform .16s;
+  }
+  .chunk.hl{box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(0,51,102,.45);transform:translateY(-2px);}
+  .chunk-h{
+    background:var(--c1,#eef);padding:5px 9px;font-size:10.5px;line-height:1.55;color:#3d4c5c;
+    border-bottom:1px solid rgba(0,0,0,.05);
+  }
+  .chunk-h .cn{
+    display:inline-block;font-weight:700;color:#fff;font-size:9.5px;padding:1px 6px;
+    border-radius:9px;background:var(--c2,#889);margin-right:5px;
+  }
+  .chunk-h .crumb{display:inline;}
+  .chunk-h b{color:#22303f;font-weight:600;}
+  .chunk-h .sep{color:#8b9aab;margin:0 2px;}
+  .chunk-b{padding:8px 9px;font-size:12px;line-height:1.85;color:#2a3138;flex:1;min-height:96px;word-break:break-all;}
+  .chunk-b .cutby{color:var(--redink);background:var(--redbg);border-radius:3px;padding:0 2px;}
+  .chunk-f{
+    font-size:10.5px;padding:5px 9px;border-top:1px dashed var(--line);
+    color:var(--ink3);background:#fbfcfe;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;
+  }
+  .chunk-f .mini{font-variant-numeric:tabular-nums;}
+
+  /* ---------- 指标 ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px;}
+  .stat{background:#f8fafc;border-radius:10px;padding:14px 16px;border:1px solid #eef1f6;}
+  .stat .k{font-size:12px;color:var(--ink3);margin-bottom:5px;}
+  .stat .v{font-size:23px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums;line-height:1.2;}
+  .stat .v small{font-size:12.5px;font-weight:500;color:var(--ink3);margin-left:2px;}
+  .stat .sub{font-size:11.5px;color:var(--ink3);margin-top:3px;line-height:1.5;}
+  .stat.warn .v{color:var(--red);}
+  .stat.good .v{color:var(--ok);}
+
+  /* ---------- 对比条 ---------- */
+  .cmp-row{display:grid;grid-template-columns:132px 1fr 210px;gap:12px;align-items:center;margin-bottom:10px;}
+  .cmp-name{font-size:12.5px;color:var(--ink2);text-align:right;}
+  .cmp-name b{color:var(--ink);font-weight:600;}
+  .cmp-bar{height:22px;background:#f1f4f8;border-radius:6px;overflow:hidden;}
+  .cmp-fill{height:100%;border-radius:6px;transition:width .25s ease;}
+  .cmp-fill.bad{background:linear-gradient(90deg,#f2905f,#e5484d);}
+  .cmp-fill.good{background:linear-gradient(90deg,#4fb98a,#1a7f52);}
+  .cmp-val{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink2);}
+  .cmp-val b{font-weight:700;color:var(--ink);}
+
+  /* ---------- 结论条 ---------- */
+  .verdict{
+    border-radius:10px;padding:13px 16px;font-size:13px;line-height:1.8;
+    background:#f8fafc;border:1px solid #eaeef4;border-left:4px solid var(--brand);color:#33414f;
+  }
+  .verdict.warn{border-left-color:var(--red);background:#fffafa;}
+  .verdict.good{border-left-color:var(--ok);background:#f8fdfa;}
+  .verdict b{color:var(--brand);}
+  .verdict.warn b{color:var(--redink);}
+  .verdict.good b{color:var(--ok);}
+
+  footer{margin-top:26px;font-size:12.5px;color:var(--ink3);line-height:1.95;}
+  footer b{color:var(--ink2);font-weight:600;}
+
+  @media (max-width:760px){
+    .wrap{padding:24px 16px 48px;}
+    .levels{grid-template-columns:repeat(3,1fr);}
+    .stats{grid-template-columns:1fr 1fr;}
+    .cmp-row{grid-template-columns:96px 1fr 1fr;}
+    .row{grid-template-columns:minmax(0,1fr) auto;gap:7px;}
+    .nleft{padding-left:calc(var(--d,0) * 7px);gap:5px;}
+    .mark{width:22px;font-size:9px;}
+    .cnum{width:34px;font-size:9px;}
+    .len,.barwrap{display:none;}
+    .rtag{font-size:9.5px;padding:2px 6px;}
+    h1{font-size:22px;} h1 .en{display:block;margin:4px 0 0;}
+  }
+</style>
+</head>
+<body data-page-node-id="SN3nBeGCbcWAaCcRa4Myq6">
+<div class="wrap" data-page-node-id="Ep95SjY3unnXlGJQQa5apj">
+
+  <header data-page-node-id="KHAdbLVl8CRCFmAo4YM5sJ">
+    <div class="eyebrow" data-page-node-id="eRRwxUHTyl9zE9wraR2OKE">分块方式图鉴 · 04 / 06</div>
+    <h1 data-page-node-id="oLKNm4ywTUkPcgbxeisEuB">结构切分<span class="en" data-page-node-id="F2ig2NEJXkWEf2c58XbQPr">Structure-aware Chunking</span></h1>
+    <p class="lede" data-page-node-id="OBpmlWKr41ZVKjpGmLrnMd">按文档自己写好的层级切 —— Markdown 的标题、HTML 的 DOM、Word 的大纲级别。块边界与章节边界重合，每块还顺手带上了「我来自哪一章」。<b data-page-node-id="aXzfntbEHCz0MGqhwMkEzV">关键参数只有一个：切到第几层。</b></p>
+    <div class="tags" data-page-node-id="LIN6dMVYxt62bAY2s3frZ0">
+      <span class="tag" data-page-node-id="gmpp6402Pz2EmjaGGBLspp">结构档</span>
+      <span class="tag" data-page-node-id="vGqsIObaoVOu1axu5d2vtq">需解析器</span>
+      <span class="tag good" data-page-node-id="ExDB0JpcB61BbsGkenv0iH">块自带主题 + 元数据</span>
+      <span class="tag on" data-page-node-id="9UrO0pOhqenC0zcAdkgxeO">文档类语料首选</span>
+    </div>
+  </header>
+
+  <section class="card" data-page-node-id="r00VyFia6dNeEAIGkSLCGW">
+    <div class="card-head" data-page-node-id="xn5Wc9NrRzhsyrqhcIOynJ">
+      <h2 data-page-node-id="b6AEaQBanVrLLVcpfLGbg5">切分层级 —— 点一档，整篇重新切</h2>
+      <span class="hint" data-page-node-id="8HKHnI4bE0HqrFsDbRYoiD">档位越靠右，块越碎；越靠左，块越大</span>
+    </div>
+    <div class="levels" id="levels" data-page-node-id="vmQ0x5q51cIYSvVC0s3VgG"></div>
+    <p class="hint" id="lvNote" data-page-node-id="OivJLWHahLxcYsjHBPkM5D"></p>
+
+    <div class="ctrl-row" data-page-node-id="3VgDnyhQeYlk3kolXMa1ZA">
+      <label data-page-node-id="ZrNirezB73rmDYxUxcT1QP"><span data-page-node-id="ZAAZKat0jUA6fCjllS0qKs">MAX_LEN　块长上限（超过就二次切分）</span><b data-page-node-id="e7vsgiT1QpcldFX1mSARMi"><span id="maxVal" data-page-node-id="L8IUevG8l1kfW5MoarIvSn">120</span><i data-page-node-id="TiB7AetRde12pMSbjpGx8P">字</i></b></label>
+      <input type="range" id="maxlen" min="40" max="400" step="10" value="120" data-page-node-id="FmkRJZyrKUZ9iDLUhcZd8W">
+    </div>
+    <div class="ctrl-row" data-page-node-id="HQKHgZQrZlUtMUgHElrsLh">
+      <label data-page-node-id="0Qko3rTQYOBAztxNV07DI2"><span data-page-node-id="2tZtDx7dFOn2AFEayhXGX3">MIN_LEN　块长下限（低于就与上一块合并）</span><b data-page-node-id="FU3Oo3yqPBgS5QaoyjDsNe"><span id="minVal" data-page-node-id="LRBZfjAEezPfHFXA4xgCdR">30</span><i data-page-node-id="Ubo13sNha1FhsaV5ZtK0Qh">字</i></b></label>
+      <input type="range" id="minlen" min="10" max="90" step="5" value="30" data-page-node-id="ygs7m4HU8ezP6T3IRWR8Aq">
+    </div>
+    <div class="ctrl-note" data-page-node-id="B4R4p1mKmPgCWQZoK2a5iH">
+      结构切分<b data-page-node-id="lkYapFo9WJLUyQ9hFqludo">不保证块长合理</b> —— 一个章节可能两万字，也可能只有一句话。这两条规则就是给它兜底：
+      <b data-page-node-id="p0loFpDauZp3XtrDHKDJIi">超长的按句子二次切、过短的与相邻块并</b>。但每执行一次，块边界就离开一次章节边界。
+    </div>
+  </section>
+
+  <section class="card" data-page-node-id="srcCardOrig">
+    <div class="card-head" data-page-node-id="srcCardHead">
+      <h2 data-page-node-id="srcCardTitle">原始文档（含层级与格式）</h2>
+      <span class="hint" data-page-node-id="srcCardHint">悬停下方任意一块，这里会高亮它在原文中覆盖的内容</span>
+    </div>
+    <div class="src-body" id="srcbody" data-page-node-id="srcBody"></div>
+  </section>
+
+  <section class="card" data-page-node-id="UzweWotq1Ipo0aD7HHGl5Z">
+    <div class="card-head" data-page-node-id="iQzXI8yFojmEXSPaSZN9xo">
+      <h2 data-page-node-id="8Cr3jHUsq6k8Yd3pqjGyVf">文档自己的结构 —— 以及它是怎么被切成块的</h2>
+      <span class="hint" data-page-node-id="GXN7rM8PTJ1bQR49jPHeEW">左边色条 = 这个节点归属哪一块（同色即同块）</span>
+    </div>
+    <div class="tlegend" data-page-node-id="e5nFOflt5HyvpyrUAL3Bt7">
+      <span data-page-node-id="vuVx69tXprYGPJFVMl1iAg"><i class="sw line" style="background:#6d97c4" data-page-node-id="cyryzHHspOPQxuQmtcyux2"></i>同色左边条 = 同一块</span>
+      <span data-page-node-id="eR4Wcs7WaGxrfJi0utXuTK"><i class="sw" style="background:#e2ecf7;border:1px solid #b9cee2" data-page-node-id="nWBtM81bn1rox5IFviHHEr"></i>块起点（从这里开新块）</span>
+      <span data-page-node-id="9d1aEQuHufTJgEEgf3McM0"><i class="sw" style="background:#eef1f5;border:1px solid #d8dee6" data-page-node-id="812wITmjH4k1wGY4u8sWOk"></i>被并入上级块</span>
+      <span><i class="sw line" style="background:#c9d3de"></i>切分层之上（本身不成块）</span>
+      <span data-page-node-id="0iEVFqODnLazOs7IiIgQtt"><i class="sw dash" data-page-node-id="6PlbiohaW210XpB19Tgj25"></i>块长上限 MAX_LEN</span>
+    </div>
+    <div class="tree" id="tree" data-page-node-id="ecxABP3OG0t74kliMWWDlV"></div>
+  </section>
+
+  <section class="card" data-page-node-id="1SO1SBA4RdtVorRrY6Tr23">
+    <div class="card-head" data-page-node-id="GxrJCKu5UCUibaVQQOMPTz">
+      <h2 data-page-node-id="7IiZIvF1PqRi89xDdHjHqB">切出来的块</h2>
+      <span class="hint" data-page-node-id="tXHumgCUnIu6LONC0gTa6X">顶部是每块携带的元数据（面包屑路径）</span>
+    </div>
+    <div class="chunklist" id="chunklist" data-page-node-id="MoLgZLFOP71lNyC77oUKy3"></div>
+    <p class="hint" id="cardNote" data-page-node-id="BaqhYCD2BMM94HL2fveXlD"></p>
+  </section>
+
+  <section class="card" data-page-node-id="Np97vF26p6DbNHSp4XTOgz">
+    <div class="stats" id="stats" data-page-node-id="ELzVheONPtLz6MrEaMS3w9"></div>
+    <div style="font-size:12.5px;color:var(--ink3);margin-bottom:12px;" data-page-node-id="vBF8vQbwBq5St8vpxFW79P">检索命中后，模型能不能知道「这段话来自哪里」：</div>
+    <div id="compare" data-page-node-id="E5GoLwCqL4zQevFE72c6ca"></div>
+    <div style="height:14px" data-page-node-id="B4dcxoqz7wAYY1PYQNGx5x"></div>
+    <div class="verdict" id="verdict" data-page-node-id="Rd1PZUyev3oA2vssBBcOTt"></div>
+  </section>
+
+  <footer data-page-node-id="gbINxxebSDvzB3xGNXHeJX">
+    <b data-page-node-id="HTSDhSUXfSOOr9KOs8vrFe">一句话记住它：</b>结构切分真正值钱的不是「切得整齐」，而是<b data-page-node-id="XPkJGBaXP60EvucAbgDVS0">元数据</b> —— 检索时能按章节过滤，生成时能把出处拼进 prompt。<br data-page-node-id="lRp1cA963bDVjHMxes00wI">
+    <b data-page-node-id="rk9aRwfLYhtPSHCBZzyh7y">切分层级怎么选：</b>块要能装下一个完整答案单元。章节级往往太大（必须二次切碎，结构优势被自己抵消），段落级往往太小（跨段推理会断）。<b data-page-node-id="gxU9RIc592HN1wTM9bQ1Sy">二级/三级标题通常是甜点区</b> —— 用真实 query 评测来定，不要凭感觉。<br data-page-node-id="aijkPoIFwaNHHJzJ1NkZaJ">
+    <b data-page-node-id="FCPHpzGrABtxR2SjGlUfE1">最大的坑：</b>PDF 和扫描件没有可靠结构。标题检测经常失败，会上演<b data-page-node-id="gFAox6R9WtccyuHUjGRU9f">静默退化</b> —— 悄悄变成按页或按字符切，不报错。上生产前要先做版面还原（MinerU、Unstructured、marker）。<br data-page-node-id="uT2UxAH2uv2JMT6VwWvOAl">
+    <b data-page-node-id="MIRQBnZljPrcC4FYdiKN8M">元数据别丢：</b>切的时候把面包屑一起写进块的 metadata，检索后可以按路径过滤、可以把路径拼进 prompt。丢掉了就白切了。
+  </footer>
+
+</div>
+<script>
+(function(){
+  "use strict";
+
+  // ---------- 一份六级结构的示例文档 ----------
+  // 层级：1 章 · 2 一级标题 · 3 二级标题 · 4 三级标题 · 5 四级标题 · 6 段落
+  var RAW = [
+    [1, "第 2 章　RAG 检索链路", ""],
+    [2, "2.1　为什么要分块", ""],
+    [3, "2.1.1　索引粒度决定检索上限", ""],
+    [4, "2.1.1.1　向量是定长压缩", ""],
+    [5, "（1）压缩会丢掉局部信息", ""],
+    [6, "", "把五十页文档压成一个向量，局部信息会被平均掉，向量只能说明这份文档大概在讲什么。"],
+    [6, "", "你没法从这个向量里问出「第十二页那个参数是多少」，它已经在压缩中和别的语义混在一起了。"],
+    [5, "（2）召回单元要接近回答单元", ""],
+    [6, "", "检索返回的是块，喂给模型的也是块。块比答案大，噪声就稀释注意力；块比答案小，答案就被切成两半。"],
+    [4, "2.1.1.2　上下文是有限预算", ""],
+    [6, "", "把整库塞进 prompt 并不可行。长上下文模型也有 lost-in-the-middle：中间位置的内容命中率明显低于首尾。"],
+    [6, "", "每问一次都送五万 token 和送两千 token，是二十五倍的延迟与费用差距。"],
+    [3, "2.1.2　长上下文能不能取代分块", ""],
+    [6, "", "语料只有几千字时，不分块、直接全文喂给模型更准也更省事，这也是长上下文的正当用法。"],
+    [6, "", "一旦语料超过单个模型的上下文预算，或者需要持续增删文档，索引与分块就从优化变成了必需。"],
+    [2, "2.2　常见分块方法", ""],
+    [3, "2.2.1　规则型方法", ""],
+    [4, "2.2.1.1　定长切分", ""],
+    [6, "", "固定 token 数硬切，块长完全可控，实现最简单。代价是句子被拦腰截断，块首尾都是残句。"],
+    [4, "2.2.1.2　递归切分", ""],
+    [6, "", "给一个分隔符优先级列表，超长片段逐级降级，尽量落在自然边界，多数语料的默认起点。"],
+    [4, "2.2.1.3　结构切分", ""],
+    [6, "", "按文档自己的标题层级切，块边界与章节边界重合，每块自带面包屑元数据。"],
+    [3, "2.2.2　模型型方法", ""],
+    [4, "2.2.2.1　语义切分", ""],
+    [6, "", "检测相邻句向量的距离跳变，在话题切换处断开。索引阶段要多跑一遍 embedding，阈值必须按本地语料定。"],
+    [4, "2.2.2.2　命题化切分", ""],
+    [6, "", "让模型把段落拆成一条条可独立阅读的原子陈述。块最干净，也最贵最慢，结果还不稳定。"],
+    [2, "2.3　参数怎么定", ""],
+    [3, "2.3.1　从评测出发，而不是抄默认值", ""],
+    [6, "", "分块与 embedding 模型、top-k、rerank 是一套联调的组合，换其中任何一个都可能要让分块参数重调。"],
+    [6, "", "验收指标只能是真实 query 下的召回率与最终答案的幻觉率，猜不出来，必须测。"]
+  ];
+
+  var LVNAME = ["章节", "一级标题", "二级标题", "三级标题", "四级标题", "段落内容"];
+  var LVMARK = ["H1", "H2", "H3", "H4", "H5", "¶"];
+  var LVSUB  = ["章", "1", "1.1", "1.1.1", "（1）", "正文"];
+
+  // ---------- 工具 ----------
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){
+    return s.replace(/[&<>"]/g, function(m){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m];
+    });
+  }
+  function snip(s, n){
+    s = s.replace(/\s+/g, "");
+    return s.length > n ? s.slice(0, n) + "…" : s;
+  }
+  function hue(i){ return (160 + i * 47) % 360; }
+  function col(i, l){ return "hsl(" + hue(i) + " 62% " + l + "%)"; }
+
+  // ---------- 建树 ----------
+  var UID = 0;
+  var ROOT = { lv:0, name:"", text:"", children:[], uid:-1 };
+  (function(){
+    var stack = [ROOT];
+    RAW.forEach(function(r){
+      while (stack.length > 1 && stack[stack.length - 1].lv >= r[0]) stack.pop();
+      var parent = stack[stack.length - 1];
+      var n = { lv:r[0], name:r[1], text:r[2] || "", children:[], uid:UID++, parent:parent };
+      parent.children.push(n);
+      stack.push(n);
+    });
+  })();
+
+  // 文档顺序展平
+  var ROWS = [];
+  (function walk(n, d){
+    n.children.forEach(function(c){ ROWS.push({ node:c, depth:d }); walk(c, d + 1); });
+  })(ROOT, 0);
+
+  // 子树正文 / 子树节点数
+  function subText(n){
+    var t = n.text || "";
+    n.children.forEach(function(c){ t += subText(c); });
+    return t;
+  }
+  function subCount(n){
+    var k = 1;
+    n.children.forEach(function(c){ k += subCount(c); });
+    return k;
+  }
+  function subLen(n){ return subText(n).length; }
+
+  // ---------- 二次切分（按句号切，再贪心累加） ----------
+  function sentenceSplit(t){
+    var out = [], start = 0;
+    for (var i = 0; i < t.length; i++){
+      if ("。！？；".indexOf(t[i]) >= 0){ out.push(t.slice(start, i + 1)); start = i + 1; }
+    }
+    if (start < t.length) out.push(t.slice(start));
+    return out;
+  }
+  function packSents(t, maxLen){
+    if (t.length <= maxLen) return [t];
+    var out = [], cur = "";
+    sentenceSplit(t).forEach(function(s){
+      if (cur && cur.length + s.length > maxLen){ out.push(cur); cur = s; }
+      else cur += s;
+    });
+    if (cur) out.push(cur);
+    return out;
+  }
+
+  // ---------- 按第 L 层切 ----------
+  // 规则：目标层级的节点成为「块起点」；层级不足 L 的节点继续下钻；
+  //       没有子节点的标题节点自己成为块起点（否则它会被漏掉）
+  function collectRoots(node, L, path, out){
+    var kids = node.children;
+    if (!kids.length){
+      if (node.lv > 0) out.push({ node:node, path:path });
+      return;
+    }
+    kids.forEach(function(c){
+      var p = path.concat([c]);
+      if (c.lv >= L) out.push({ node:c, path:p });
+      else collectRoots(c, L, p, out);
+    });
+  }
+
+  function chunking(L, maxLen, minLen){
+    var roots = [], groups = [], owner = {};
+    collectRoots(ROOT, L, [], roots);
+
+    roots.forEach(function(r, ci){
+      var txt = subText(r.node);
+      (function walk(n){ owner[n.uid] = ci; n.children.forEach(walk); })(r.node);
+      groups.push({
+        ci: ci, node: r.node, path: r.path, text: txt, len: txt.length,
+        nodes: subCount(r.node), mergedFrom: [], mergedInto: null
+      });
+    });
+
+    // 过短的与前一块合并（合并后不得超上限）
+    var final = [];
+    groups.forEach(function(g){
+      var prev = final[final.length - 1];
+      if (prev && !prev.over && g.len < minLen && prev.len + g.len <= maxLen){
+        prev.text += g.text;
+        prev.len += g.len;
+        prev.nodes += g.nodes;
+        prev.mergedFrom.push(g);
+        g.mergedInto = prev;
+        (function walk(n){ owner[n.uid] = prev.ci; n.children.forEach(walk); })(g.node);
+      } else {
+        final.push(g);
+      }
+    });
+
+    // 长度合规性 + 二次切分
+    final.forEach(function(g){
+      g.over = g.len > maxLen;
+      g.pieces = g.over ? packSents(g.text, maxLen) : [g.text];
+      g.shortFlag = g.len < minLen;
+    });
+
+    // 合并后重新编号（否则会出现「块 1、3、4」这种断号）
+    var remap = {};
+    final.forEach(function(g, i){ remap[g.ci] = i; g.idx = i; });
+    var owner2 = {};
+    Object.keys(owner).forEach(function(k){ owner2[k] = remap[owner[k]]; });
+
+    // 「骨架节点」= 切分层之上的祖先（章、一级标题……）。它们本身不成为块，
+    // 只负责把下面的若干块分出来 —— 统计它底下有几个块，用于标注。
+    var above = {};
+    final.forEach(function(g){
+      var p = g.node.parent;
+      while (p && p.uid >= 0){
+        above[p.uid] = (above[p.uid] || 0) + 1;
+        p = p.parent;
+      }
+    });
+
+    var overCount = final.filter(function(g){ return g.over; }).length;
+    var paths = final.reduce(function(a, g){ return a + g.path.length; }, 0);
+    return {
+      L: L, chunks: final, owner: owner2, above: above, overCount: overCount,
+      aboveCount: Object.keys(above).length,
+      avgPath: final.length ? paths / final.length : 0,
+      maxLenTotal: final.reduce(function(a, g){ return Math.max(a, g.len); }, 0)
+    };
+  }
+
+  // ---------- 渲染 ----------
+  var state = { L: 3 };
+
+  ROWS.forEach(function(r){ r.node.sub = subLen(r.node); });
+
+  // ---------- 原始文档展示（固定内容，层级缩进体现格式） ----------
+  function renderSrc(){
+    var html = "";
+    ROWS.forEach(function(row){
+      var n = row.node;
+      var lab = n.name || n.text;
+      var isT = n.lv <= 5;
+      html += '<div class="srow' + (isT ? " t" : "") + '" data-uid="' + n.uid + '" style="--d:' + row.depth + '">' +
+        '<span class="smark">' + LVMARK[n.lv - 1] + '</span>' +
+        '<span class="stext">' + esc(lab) + '</span></div>';
+    });
+    $("srcbody").innerHTML = html;
+  }
+
+  function barW(len, maxLen){
+    if (len <= maxLen) return Math.max(3, len / maxLen * 66.667);
+    return 66.667 + 33.333 * Math.min((len - maxLen) / (3 * maxLen), 1);
+  }
+  function nodeLabel(n, wide){
+    if (n.name) return n.name;
+    return snip(n.text, wide ? 30 : 14);
+  }
+
+  function render(){
+    var maxLen = +$("maxlen").value, minLen = +$("minlen").value;
+    $("maxVal").textContent = maxLen;
+    $("minVal").textContent = minLen;
+
+    var L = state.L;
+    var r = chunking(L, maxLen, minLen);
+    var chunks = r.chunks;
+
+    // ----- 档位选择器 -----
+    var lvHTML = "";
+    for (var i = 1; i <= 6; i++){
+      var pv = chunking(i, maxLen, minLen);
+      var ov = pv.chunks.length ? Math.round(pv.overCount / pv.chunks.length * 100) : 0;
+      lvHTML += '<button class="lvbtn' + (i === L ? " on" : "") + '" data-lv="' + i + '">' +
+        '<span class="n">' + LVMARK[i - 1] + '</span>' +
+        '<span class="t">' + LVNAME[i - 1] + '</span>' +
+        '<span class="d">' + pv.chunks.length + ' 块 · 超限 ' + ov + '%</span>' +
+        '</button>';
+    }
+    $("levels").innerHTML = lvHTML;
+    $("lvNote").innerHTML = "切到第 <b>" + L + "</b> 层（" + LVNAME[L - 1] +
+      "）：块的边界就落在这个层级的节点上；比它更深的内容会被一并收进同一块。";
+
+    // ----- 结构树 -----
+    var tree = "";
+    ROWS.forEach(function(row){
+      var n = row.node;
+      var ci = r.owner[n.uid];
+      var isAbove = (ci === undefined);          // 切分层之上：本身不成块
+      var g = isAbove ? null : chunks[ci];
+      var isRoot = !isAbove && g.node === n;
+      var cc = isAbove ? "#c9d3de" : col(ci, 58);
+      var bg = isRoot ? col(ci, 94) : "";
+      var fill;
+      var tag, cls;
+      if (isAbove){
+        cls = "above";
+        tag = "结构层 · 下分 " + (r.above[n.uid] || 0) + " 块";
+        fill = "#e3e9f0";
+      } else if (isRoot){
+        fill = g.over
+          ? "repeating-linear-gradient(45deg,#f08b8d 0 4px,#e5484d 4px 8px)"
+          : "linear-gradient(90deg,#63c79b,#1a7f52)";
+        if (g.over){ cls = "over"; tag = "超长 → 二次切成 " + g.pieces.length + " 块"; }
+        else if (g.mergedFrom.length){ cls = "merge"; tag = "已并入 " + g.mergedFrom.length + " 个过短节点"; }
+        else if (g.shortFlag){ cls = "merge"; tag = "过短，但仍未合并"; }
+        else { cls = "ok"; tag = "1 块，长度合规"; }
+      } else {
+        cls = "abs"; tag = "并入块 " + (ci + 1); fill = "#c6d3e0";
+      }
+      var isP = (n.lv === 6);
+      tree += '<div class="row' + (isRoot ? " isroot" : "") + (isAbove ? " above" : "") +
+          (isP ? " p" : "") + (isAbove ? "" : '" data-ci="' + ci) +
+          '" data-uid="' + n.uid + '"' +
+          ' style="--d:' + row.depth + ';--cc:' + cc + (bg ? ";background:" + bg : "") + '">' +
+        '<span class="nleft"><span class="mark' + (isP ? "" : " h") + '">' + LVMARK[n.lv - 1] + '</span>' +
+        (isRoot ? '<span class="cnum" style="background:' + cc + '">块 ' + (ci + 1) + '</span>'
+                : '<span class="cnum" style="visibility:hidden" aria-hidden="true">块 0</span>') +
+        '<span class="name">' + esc(nodeLabel(n, false)) + '</span></span>' +
+        '<span class="barwrap"><span class="bar">' +
+          '<i style="width:' + barW(n.sub, maxLen).toFixed(1) + '%;background:' + fill + '"></i><u></u>' +
+        '</span></span>' +
+        '<span class="len">' + n.sub + ' 字</span>' +
+        '<span class="rtag ' + cls + '">' + tag + '</span>' +
+        '</div>';
+    });
+    $("tree").innerHTML = tree;
+
+    // ----- 块卡片 -----
+    var cards = "";
+    chunks.forEach(function(g, i){
+      var crumb = g.path.map(function(nd, k){
+        var lab = nodeLabel(nd, true);
+        return k === g.path.length - 1 ? "<b>" + esc(lab) + "</b>" : esc(lab);
+      }).join('<span class="sep">/</span>');
+      cards += '<div class="chunk" data-ci="' + i + '" style="--c1:' + col(i, 90) + ';--c2:' + col(i, 58) + '">' +
+        '<div class="chunk-h"><span class="cn" style="background:' + col(i, 50) + '">块 ' + (i + 1) + '</span>' +
+          '<span class="crumb">' + (crumb || "（无上级标题）") + '</span></div>' +
+        '<div class="chunk-b">' + esc(snip(g.text, 130)) + '</div>' +
+        '<div class="chunk-f"><span class="mini">' + g.len + ' 字 · 含 ' + g.nodes + ' 个节点</span>' +
+          (g.pieces.length > 1 ? '<span class="mini" style="color:#b4232a">切碎成 ' + g.pieces.length + ' 片</span>' : '') +
+          (g.mergedFrom.length ? '<span class="mini" style="color:#c2701a">含合并</span>' : '') +
+          (g.shortFlag ? '<span class="mini" style="color:#c2701a">仍过短</span>' : '') +
+        '</div></div>';
+    });
+    $("chunklist").innerHTML = cards;
+
+    // ----- 统计 -----
+    var avgLen = Math.round(chunks.reduce(function(a, g){ return a + g.len; }, 0) / chunks.length);
+    $("stats").innerHTML =
+      '<div class="stat"><div class="k">块数量</div><div class="v">' + chunks.length +
+        '<small>块</small></div><div class="sub">平均 ' + avgLen + ' 字／块</div></div>' +
+      '<div class="stat"><div class="k">最长块</div><div class="v">' + r.maxLenTotal +
+        '<small>字</small></div><div class="sub">MAX_LEN = ' + maxLen + ' 字</div></div>' +
+      '<div class="stat ' + (r.overCount ? "warn" : "good") + '"><div class="k">超长 → 二次切分</div><div class="v">' +
+        r.overCount + '<small>/ ' + chunks.length + ' 块</small></div>' +
+        '<div class="sub">' + (r.overCount ? "这些块的边界被硬切，脱离了章节" : "全部块都在上限内，结构未被破坏") + '</div></div>' +
+      '<div class="stat"><div class="k">平均面包屑层级</div><div class="v">' + r.avgPath.toFixed(1) +
+        '<small>层</small></div><div class="sub">块携带的结构信息量</div></div>';
+
+    // ----- 对比 -----
+    var okBoundary = chunks.length - r.overCount;
+    $("compare").innerHTML =
+      '<div class="cmp-row"><div class="cmp-name"><b>结构切分</b></div>' +
+        '<div class="cmp-bar"><div class="cmp-fill good" style="width:' +
+          (okBoundary / chunks.length * 100) + '%"></div></div>' +
+        '<div class="cmp-val"><b>' + okBoundary + ' / ' + chunks.length +
+          '</b> 块的边界就是章节边界</div></div>' +
+      '<div class="cmp-row"><div class="cmp-name">定长切分</div>' +
+        '<div class="cmp-bar"><div class="cmp-fill bad" style="width:0%"></div></div>' +
+        '<div class="cmp-val"><b>0 / ' + chunks.length + '</b> 块的边界带结构含义</div></div>';
+
+    // ----- 结论 -----
+    var overPct = chunks.length ? Math.round(r.overCount / chunks.length * 100) : 0;
+    var v, cls;
+    if (L === 1){
+      cls = r.overCount ? "warn" : "good";
+      v = "切到<b>章节层</b>：整篇只在「章」这一刀切开。<b>" + chunks.length +
+        " 块</b>里 <b>" + r.overCount + " 块</b>超过 MAX_LEN，被二次硬切后边界又离开了章节 —— " +
+        "结构切分<b>事实上退化成了按句硬切</b>。切太浅时，结构优势被自己抵消。";
+    } else if (L === 6){
+      cls = r.overCount ? "" : "good";
+      v = "切到<b>段落层</b>：块最短最纯，<b>" + chunks.length + " 块</b>，超限 " + overPct +
+        "%。代价是每块只剩一个自然段，跨段推理会断；面包屑也几乎等于整篇大纲（平均 <b>" +
+        r.avgPath.toFixed(1) + " 层</b>，而块本身只有 " + avgLen + " 字）。";
+    } else {
+      cls = r.overCount ? "warn" : "good";
+      v = "切到<b>" + LVNAME[L - 1] + "层</b>：块边界落在这一级的节点上，<b>" + chunks.length +
+        " 块</b>，平均面包屑 <b>" + r.avgPath.toFixed(1) + " 层</b>；其中 <b>" + r.overCount +
+        " 块</b>超过 MAX_LEN 被二次切碎（占 " + overPct + "%）。" +
+        (r.overCount ? "超限的这几块，结构边界已经保不住了。" : "全部合规，结构完整保留。");
+    }
+    $("verdict").className = "verdict" + (cls ? " " + cls : "");
+    $("verdict").innerHTML = v;
+
+    // ----- 原文区：更新每行归属的块 -----
+    document.querySelectorAll("#srcbody .srow").forEach(function(el){
+      var ci = r.owner[el.dataset.uid];
+      el.setAttribute("data-ci", ci === undefined ? "-1" : ci);
+    });
+
+    $("cardNote").innerHTML = "把鼠标移到任一块上，树上属于它的节点会一起亮起 —— " +
+      "<b>同色的左边条 = 同一块</b>，颜色数就是块数。";
+  }
+
+  // ---------- 联动高亮 ----------
+  // 只绑定一次：用容器上的事件委托，避免每次 render 后重复挂监听
+  // （重复挂会累积成 N 个 handler，点击档位时触发渲染级联，最后卡死）
+  var lit = -1;
+  function light(ci){
+    if (ci === lit) return;
+    lit = ci;
+    $("tree").classList.toggle("focus", ci >= 0);
+    document.querySelectorAll("#tree .row").forEach(function(el){
+      el.classList.toggle("hl", ci >= 0 && +el.dataset.ci === ci);
+    });
+    document.querySelectorAll("#chunklist .chunk").forEach(function(el){
+      el.classList.toggle("hl", ci >= 0 && +el.dataset.ci === ci);
+    });
+    document.querySelectorAll("#srcbody .srow").forEach(function(el){
+      el.classList.toggle("hl", ci >= 0 && +el.dataset.ci === ci);
+    });
+  }
+  function bindOnce(){
+    $("levels").addEventListener("click", function(e){
+      var b = e.target.closest ? e.target.closest(".lvbtn") : null;
+      if (b && +b.dataset.lv !== state.L){ state.L = +b.dataset.lv; light(-1); render(); }
+    });
+    $("tree").addEventListener("mouseover", function(e){
+      var row = e.target.closest ? e.target.closest(".row") : null;
+      if (!row) return;
+      light(row.dataset.ci === undefined ? -1 : +row.dataset.ci);
+    });
+    $("tree").addEventListener("mouseleave", function(){ light(-1); });
+    $("chunklist").addEventListener("mouseover", function(e){
+      var el = e.target.closest ? e.target.closest(".chunk") : null;
+      if (!el) return;
+      var ci = +el.dataset.ci;
+      light(ci);
+    });
+    $("chunklist").addEventListener("mouseleave", function(){ light(-1); });
+    $("maxlen").addEventListener("input", function(){ light(-1); render(); });
+    $("minlen").addEventListener("input", function(){ light(-1); render(); });
+  }
+
+  renderSrc();
+  render();
+  bindOnce();
+})();
+</script>
+</body>
+</html>

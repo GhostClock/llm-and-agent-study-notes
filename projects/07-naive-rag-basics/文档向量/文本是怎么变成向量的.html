@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="3FIoa0V5WpkvlTETYNAKe3">
+<head data-page-node-id="Lf9KxbBaMJthrk66dSJvMT">
+<meta charset="UTF-8" data-page-node-id="m6HQ5YhxLughGwdf5mCKiv" />
+<meta name="viewport" content="width=device-width,initial-scale=1" data-page-node-id="LV6AAP6juXUrlRdeEhaoRq" />
+<title>文本怎么变成向量 · 嵌入模型与向量检索</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   文本怎么变成向量 —— 交互式图解（单文件，零外部依赖）
+   设计令牌沿用 AI Coding 教学系列（ai-coding-rag-flow 一脉）。
+   主角只有一个：语义空间（把 1024 维压到 2 维）。
+   上面那条流水线、下面的结果卡与结论条，全是它的注脚。
+   ═══════════════════════════════════════════════════════════════════════ */
+:root{
+  --ink:#0B1524;  --ink-sub:#5A6A7E; --ink-body:#344252; --rule:#E4EAF2;
+
+  --blue:#0E41B6;  --blue-bg:#EDF6FF; --blue-bd:#A9C7EE; --blue-cap:#7A9BD1;
+  --green:#009965; --green-bg:#E8FEF4;--green-bd:#8EF6CE;--green-cap:#63C79B;
+  --amber:#E87000; --amber-deep:#B85A00; --amber-bg:#FFF7EC; --amber-bd:#F5C07A; --amber-cap:#D08A3A;
+
+  --page:#F4F6F9;  --mute:#8A99AC;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--page);
+  font-family:"PingFang SC","Hiragino Sans GB","Heiti SC","Microsoft YaHei",sans-serif;
+  color:var(--ink-body);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  padding:0 0 84px;
+}
+.wrap{max-width:1560px;margin:0 auto;padding:0 40px}
+
+/* ───────────────────────── ① 头部 ───────────────────────── */
+.hd{padding:60px 0 0}
+h1{font-size:48px;font-weight:600;line-height:1.14;color:var(--ink);letter-spacing:.6px}
+.lede{margin-top:20px;max-width:1060px;font-size:22px;line-height:1.66;color:var(--ink-sub);letter-spacing:.2px}
+.lede b{color:var(--blue);font-weight:600}
+.lede code{
+  font-family:"SF Mono",Menlo,Consolas,monospace;font-size:.88em;
+  background:#EDF1F6;border-radius:5px;padding:2px 7px;color:var(--ink-body);
+}
+
+/* ───────────────────────── ② 控制区 ───────────────────────── */
+.ctrl{margin-top:40px}
+.ctrl .lb{font-size:17px;color:var(--mute);letter-spacing:.4px;margin-bottom:14px}
+.qs{display:flex;gap:16px;flex-wrap:wrap}
+.qbtn{
+  flex:0 1 auto;text-align:left;cursor:pointer;
+  padding:15px 24px 13px;border-radius:14px;background:#fff;
+  border:1.6px solid var(--rule);
+  box-shadow:0 2px 6px rgba(11,21,36,.03);
+  transition:border-color .22s,background .22s,box-shadow .22s,transform .22s;
+}
+.qbtn:hover{border-color:var(--blue-bd);transform:translateY(-1px)}
+.qbtn.on{background:var(--blue-bg);border-color:var(--blue);box-shadow:0 5px 18px rgba(14,65,182,.13)}
+.qt{font-size:20px;font-weight:600;line-height:1.2;color:var(--ink-body);letter-spacing:.4px;white-space:nowrap}
+.qbtn.on .qt{color:var(--blue)}
+.qm{margin-top:7px;font-size:14px;line-height:1.1;color:var(--mute);letter-spacing:.2px;white-space:nowrap}
+.qm b{font-weight:600;color:var(--amber-deep)}
+.qbtn.on .qm{color:var(--blue-cap)}
+.qbtn.on .qm b{color:var(--amber-deep)}
+
+/* ─────────────────── ③a 向量化流水线 ─────────────────── */
+.stage{margin-top:46px}
+.sttl{display:flex;align-items:baseline;gap:14px;margin-bottom:18px}
+.sttl .t{font-size:25px;font-weight:600;color:var(--ink);letter-spacing:.6px}
+.sttl .n{font-size:16px;color:var(--mute);letter-spacing:.3px}
+
+.pipe{
+  display:flex;align-items:center;background:#fff;
+  border:1.4px solid var(--rule);border-radius:18px;padding:30px 38px;
+  box-shadow:0 2px 8px rgba(11,21,36,.03);
+}
+.pnode{display:flex;flex-direction:column;justify-content:center}
+.pnode .cap{font-size:14px;color:var(--mute);letter-spacing:.4px;margin-bottom:10px}
+
+.ptx{
+  width:344px;height:104px;border-radius:12px;
+  background:var(--blue-bg);border:1.6px solid var(--blue-bd);
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;
+  padding:0 22px;
+}
+.ptx .a{font-size:24px;font-weight:600;color:var(--blue);line-height:1.15;letter-spacing:.3px}
+.ptx .b{font-size:14px;color:var(--blue-cap);line-height:1.2;letter-spacing:.2px}
+
+.parw{flex:0 0 74px;display:flex;align-items:center;justify-content:center}
+.parw i{
+  display:block;width:16px;height:16px;
+  border-top:3px solid var(--blue-bd);border-right:3px solid var(--blue-bd);
+  transform:rotate(45deg);
+}
+
+.pmdl{
+  width:280px;height:104px;border-radius:12px;
+  background:var(--amber-bg);border:2px solid var(--amber);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+}
+.pmdl .mt{font-size:24px;font-weight:600;color:var(--amber-deep);line-height:1.15;letter-spacing:.4px}
+.pmdl .ms{font-size:14px;color:var(--amber-cap);line-height:1.2;letter-spacing:.2px}
+
+.pvec{flex:1;min-width:0}
+.bars{display:flex;gap:9px;align-items:stretch;height:160px}
+.bar{width:41px;display:flex;flex-direction:column;flex:0 0 41px}
+.bar .bu,.bar .bd{flex:1;display:flex;position:relative}
+.bar .bu{align-items:flex-end}      /* 正数：从零线往上长 */
+.bar .bd{align-items:flex-start}    /* 负数：从零线往下长 */
+.bar i{
+  display:block;width:100%;border-radius:3px;height:0;
+  transition:height .5s cubic-bezier(.22,.9,.3,1);
+}
+.bar .bu i{background:var(--blue)}
+.bar .bd i{background:#BFD3EC}
+.bar .ax{height:2px;background:var(--ink);opacity:.32;flex:0 0 2px}
+.bar .nv{
+  height:22px;display:flex;align-items:flex-start;justify-content:center;
+  font-family:"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1;
+  padding-top:7px;color:var(--ink-sub);letter-spacing:-.2px;
+  opacity:0;transition:opacity .35s ease;
+}
+.bar .nv.show{opacity:1}
+.bar .nv.pos{color:var(--blue)}
+.pvec .pfoot{
+  margin-top:12px;font-size:14px;color:var(--mute);letter-spacing:.3px;
+  display:flex;align-items:center;gap:10px;
+}
+.pvec .pfoot em{font-style:normal;color:var(--amber-deep);font-weight:600}
+
+/* ─────────────────── ③b 语义空间（主角）─────────────────── */
+.space{
+  margin-top:34px;background:#fff;border:1.4px solid var(--rule);
+  border-radius:18px;padding:22px 26px 14px;position:relative;
+  box-shadow:0 2px 8px rgba(11,21,36,.03);
+}
+.spctx{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.spctx .l{display:flex;align-items:baseline;gap:14px}
+.spctx .t{font-size:25px;font-weight:600;color:var(--ink);letter-spacing:.6px}
+.spctx .n{font-size:16px;color:var(--mute)}
+.replay{
+  font-size:15px;color:var(--blue);cursor:pointer;letter-spacing:.3px;
+  border:1.4px solid var(--blue-bd);border-radius:9px;padding:8px 16px;background:var(--blue-bg);
+  transition:background .2s,color .2s;user-select:none;
+}
+.replay:hover{background:var(--blue);color:#fff;border-color:var(--blue)}
+svg.sp{display:block;width:100%;height:auto;overflow:visible}
+
+/* 语义空间里的元素 */
+.pt{
+  transform:translate(var(--tx,0px),var(--ty,0px));
+  transition:transform .78s cubic-bezier(.24,.86,.32,1),opacity .5s ease;
+}
+.pt.enter{transform:translate(708px,214px) scale(.22);opacity:0}
+.pt circle.core{transition:transform .3s ease}
+.pt.hit circle.core{transform:scale(1.26)}
+.pt.dim{opacity:.6}
+.lbl{
+  font-size:15px;fill:var(--ink-body);letter-spacing:.2px;
+  paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round;
+  transition:opacity .3s ease,fill .3s ease;
+}
+.lbl.dim{opacity:.82}
+.lbl.hit{fill:var(--ink);font-weight:600}
+
+.link{
+  stroke-linecap:round;fill:none;
+  transition:stroke-dashoffset .62s ease,opacity .3s ease;
+}
+.halo{fill:none;stroke:#fff;stroke-width:8;opacity:.9}
+.scal{
+  font-family:"SF Mono",Menlo,Consolas,monospace;font-size:14px;font-weight:600;
+  letter-spacing:-.2px;paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round;
+  opacity:0;transition:opacity .4s ease .3s;
+}
+.scal.show{opacity:1}
+.legend{font-size:15px;fill:var(--mute);letter-spacing:.3px}
+
+/* ─────────────────── ④ 结果卡片 ─────────────────── */
+.res{margin-top:34px}
+.hits{display:flex;gap:18px;margin-top:18px}
+.rcard{
+  flex:1;min-width:0;background:#fff;border:1.4px solid var(--rule);border-radius:16px;
+  padding:22px 24px 20px;position:relative;overflow:hidden;
+  box-shadow:0 2px 8px rgba(11,21,36,.03);
+  opacity:0;transform:translateY(10px);
+  transition:opacity .45s ease,transform .45s ease,border-color .3s,box-shadow .3s;
+}
+.rcard.in{opacity:1;transform:none}
+.rcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--blue-bd)}
+.rcard.k0::before{background:var(--blue)}
+.rcard.k0{border-color:var(--blue-bd);box-shadow:0 6px 20px rgba(14,65,182,.09)}
+.rcard.k2::before{background:#D5DEE9}
+.rcard .rk{display:flex;align-items:baseline;gap:12px}
+.rcard .rk .k{
+  font-family:"SF Mono",Menlo,Consolas,monospace;font-size:15px;font-weight:600;
+  color:#fff;background:var(--blue-bd);border-radius:7px;padding:4px 9px;letter-spacing:.2px;
+}
+.rcard.k0 .rk .k{background:var(--blue)}
+.rcard.k2 .rk .k{background:#D5DEE9;color:var(--ink-sub)}
+.rcard .rk .s{
+  font-family:"SF Mono",Menlo,Consolas,monospace;font-size:30px;font-weight:600;
+  color:var(--ink-sub);letter-spacing:-.6px;
+}
+.rcard.k0 .rk .s{color:var(--blue)}
+.rcard .rk .su{font-size:15px;color:var(--mute);letter-spacing:.2px}
+.rcard .tx{margin-top:14px;font-size:22px;font-weight:600;color:var(--ink);line-height:1.3;letter-spacing:.3px}
+.rcard .mt{margin-top:10px;font-size:15px;color:var(--mute);letter-spacing:.2px}
+.rcard.k2 .tx{color:var(--ink-sub)}
+
+/* ─────────────────── ⑤ 指标 + 对比 + 结论 ─────────────────── */
+.cmp{margin-top:34px;display:flex;gap:18px}
+.cmp .side{
+  flex:1;background:#fff;border:1.4px solid var(--rule);border-radius:16px;
+  padding:24px 26px;box-shadow:0 2px 8px rgba(11,21,36,.03);
+}
+.cmp .side.bad{border-color:#E6E9EE;background:#FAFBFC}
+.cmp .side.good{border-color:var(--blue-bd)}
+.cmp .side .h{display:flex;align-items:center;gap:11px}
+.cmp .side .h .d{width:11px;height:11px;border-radius:50%;background:#C6CFDA;flex:0 0 11px}
+.cmp .side.good .h .d{background:var(--blue)}
+.cmp .side .h .t{font-size:19px;font-weight:600;color:var(--ink-sub);letter-spacing:.4px}
+.cmp .side.good .h .t{color:var(--blue)}
+.cmp .side .v{margin-top:16px;display:flex;align-items:baseline;gap:12px}
+.cmp .side .v .big{
+  font-family:"SF Mono",Menlo,Consolas,monospace;font-size:40px;font-weight:600;
+  line-height:1;color:#B4BFCB;letter-spacing:-1.2px;
+}
+.cmp .side.good .v .big{color:var(--blue)}
+.cmp .side .v .un{font-size:16px;color:var(--mute);letter-spacing:.2px}
+.cmp .side .n2{margin-top:13px;font-size:15.5px;line-height:1.55;color:var(--mute);letter-spacing:.2px}
+
+.mets{display:flex;gap:18px;margin-top:18px}
+.met{
+  flex:1;background:#fff;border:1.4px solid var(--rule);border-radius:16px;
+  padding:20px 24px;box-shadow:0 2px 8px rgba(11,21,36,.03);
+}
+.met .mv{
+  font-family:"SF Mono",Menlo,Consolas,monospace;font-size:32px;font-weight:600;
+  color:var(--ink);line-height:1;letter-spacing:-.8px;
+}
+.met .mv em{font-style:normal;font-size:17px;color:var(--mute);margin-left:7px;letter-spacing:0}
+.met .ml{margin-top:11px;font-size:15.5px;color:var(--mute);letter-spacing:.2px}
+
+.concl{
+  margin-top:22px;background:#fff;border:1.4px solid var(--blue-bd);border-radius:16px;
+  padding:26px 30px 26px 34px;position:relative;
+  box-shadow:0 4px 16px rgba(14,65,182,.07);
+}
+.concl::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--blue);border-radius:16px 0 0 16px}
+.concl p{font-size:23px;line-height:1.62;color:var(--ink-body);letter-spacing:.3px;opacity:0;transition:opacity .5s ease}
+.concl p.show{opacity:1}
+.concl p b{color:var(--blue);font-weight:600}
+.concl p em{
+  font-style:normal;font-family:"SF Mono",Menlo,Consolas,monospace;font-weight:600;
+  color:var(--blue);letter-spacing:-.3px;
+}
+
+/* ?static：给截图/打印用，一刀切掉所有过渡 */
+body.noanim *{transition:none !important;animation:none !important}
+
+@media (max-width:1100px){  .wrap{padding:0 20px}
+  h1{font-size:34px} .lede{font-size:18px}
+  .pipe{flex-direction:column;align-items:stretch;gap:20px;padding:24px}
+  .ptx,.pmdl{width:100%}
+  .parw{flex:0 0 40px;transform:rotate(90deg);align-self:center}
+  .cmp,.hits,.mets{flex-direction:column}
+  .bar{width:22px;flex:0 0 22px} .bar .nv{font-size:0}
+  .spctx .t,.sttl .t{font-size:20px}
+  .sttl,.spctx{flex-wrap:wrap;row-gap:8px}
+  /* 语义空间是靠绝对坐标画的，纵向压扁就全糊了 —— 窄屏改为横向滚动，保住图的可读性 */
+  .space{overflow-x:auto}
+  .space svg.sp{min-width:900px}
+}
+</style>
+</head>
+<body data-page-node-id="PnilPVRxJLzhDRTXjd1PcC">
+<div class="wrap" data-page-node-id="lwbXu6C8WKXtAWhLuCQ1hF">
+
+  <!-- ═════════════ ① 头部 ═════════════ -->
+  <header class="hd" data-page-node-id="H3JaN8cT5AtJZIV1AY2Jon">
+    <h1 data-page-node-id="5OIXWdiNpcN2p2iB4Kmffq">文本是怎么变成向量的</h1>
+    <p class="lede" data-page-node-id="NFlGe58oN6O3FMZacFEVlu">
+      嵌入模型把每一块文本压成一串固定长度的数字 —— 这串数字就叫<b data-page-node-id="MMTzbgjlt0HTmkGfx3NrzM">向量</b>。
+      神奇的地方在于：<b data-page-node-id="1NAzqfERPhbYyaPyYMOsto">意思越接近的两句话，这两串数字就越像</b>，
+      哪怕它们一个字都不重合。检索，就是拿用户的问题也压成一串数字，然后比谁最像。
+    </p>
+  </header>
+
+  <!-- ═════════════ ② 控制区 ═════════════ -->
+  <section class="ctrl" data-page-node-id="aIMr4835xxkyAXj5786Xye">
+    <div class="lb" data-page-node-id="DD0prbSgIFifGsprdyT4Ye">挑一个问题丢进去 —— 看它能不能找到对应的文档块</div>
+    <div class="qs" id="qs" data-page-node-id="YMRSVGOaaAYn1gmCKKFZyP"></div>
+  </section>
+
+  <!-- ═════════════ ③a 向量化流水线 ═════════════ -->
+  <section class="stage" data-page-node-id="FEDG6PfZ4WjuDq658oWZTU">
+    <div class="sttl" data-page-node-id="Mp4QaXFSfjtL72W0AOL1NT">
+      <span class="t" data-page-node-id="mTt6ZPiy4NkBHTUSetP7Sj">第一步：把文本压成数字</span>
+      <span class="n" data-page-node-id="NgTEFTZsjxj8HBaKV5rbYS">模型对每一块文本都做同一件事 —— 输入一段字，输出一串固定长度的数字</span>
+    </div>
+
+    <div class="pipe" data-page-node-id="fvaFXfrmAsB11udIBxDJNl">
+      <div class="pnode" data-page-node-id="kOahmFjJPF2COKWyTlgD4K">
+        <div class="cap" id="txtCap" data-page-node-id="VmHYO0CzPWWXazxUqP1cyp">待向量化的文本</div>
+        <div class="ptx" data-page-node-id="YuiA0g6kROoqepEo65FVFH">
+          <span class="a" id="txtBox" data-page-node-id="tfHjaUaPF45UWF9Elk5tVW">出差回来怎么报账</span>
+          <span class="b" data-page-node-id="gh3WpOCWyBwYUHr13LnvBt">和文档块走的是同一个模型</span>
+        </div>
+      </div>
+
+      <div class="parw" data-page-node-id="jkq2iCv0NA5U3Uwlpre49j"><i data-page-node-id="LQCAx0P6Ba74JkWfWCyOaW"></i></div>
+
+      <div class="pnode" data-page-node-id="wqF0sGTbgZdPTtOAimFNNe">
+        <div class="cap" data-page-node-id="B2B8rZyDOEkhEPyQ0S5VRY">嵌入模型</div>
+        <div class="pmdl" data-page-node-id="UmAGhZEXE3jfAJtCxiuxeB">
+          <div class="mt" data-page-node-id="TGNNz4QZx23AGUOfEWYDQS">text-embedding-v4</div>
+          <div class="ms" data-page-node-id="07aKyehK7aU255vQDcuAfX">输出 1024 维 · 固定长度</div>
+        </div>
+      </div>
+
+      <div class="parw" data-page-node-id="9Wb5R5qPLRkVGE9cJAjJSS"><i data-page-node-id="4mB1agcT1qUEY3YJTp3orT"></i></div>
+
+      <div class="pnode pvec" data-page-node-id="fAbOXquwHVrCSO6BzDyMD4">
+        <div class="cap" data-page-node-id="BfB0I6dUvazuXI6SAFBho6">向量：一串数字（此处示意前 12 维）</div>
+        <div class="bars" id="bars" data-page-node-id="ZQqmbqmY0uGZLZW3xoZUk2"></div>
+        <div class="pfoot" data-page-node-id="w8ENSpEx3uR6kkgCh3Dtkb">
+          <span data-page-node-id="dxXfCP7wFSecJhfCjIEvrd">同一段文本，任何时候跑都得到<em data-page-node-id="BvXD3G0IQh71gxBWeygfQn">同一串数字</em></span>
+          <span data-page-node-id="CKAEF45IZI5TCyGhHCtKmS">·</span>
+          <span data-page-node-id="WHJTPaAxYLsBwfuTRygStj">数字本身没有含义，<em data-page-node-id="qI3hWFaGYhHSeXwWb0xlta">数字之间的相对关系</em>才有</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════════════ ③b 语义空间（主角）═════════════ -->
+  <section class="space" data-page-node-id="6Bdt2ZHoDzH0A3eLiLyBwC">
+    <div class="spctx" data-page-node-id="A2MDY7qu2bItTEzHbjd1ci">
+      <div class="l" data-page-node-id="OprRw7HFoz7Yi6F5IJS2c2">
+        <span class="t" data-page-node-id="dmzojNtDXRlPedpy9K1dHJ">第二步：把数字画到一张图上</span>
+        <span class="n" data-page-node-id="HKA9ZlZ14MJ3QGSbhmCE6R">1024 维没法直接看 —— 压成 2 维后，意思相近的块自己就聚成了团</span>
+      </div>
+      <div class="replay" id="replay" data-page-node-id="QNEEVFLSS6O0ZDrgvgny2j">重播</div>
+    </div>
+    <svg class="sp" id="sp" viewBox="0 0 1416 424" aria-label="文本块的语义空间分布与检索结果" data-page-node-id="L11o394NYZ6CuyroFvQOiH"></svg>
+  </section>
+
+  <!-- ═════════════ ④ 结果卡片 ═════════════ -->
+  <section class="res" data-page-node-id="cjAhDLGoRFqtlYnRBJ0gWG">
+    <div class="sttl" data-page-node-id="HjdVhNDvOFJdGBJAXXA22v">
+      <span class="t" data-page-node-id="tkDpn2aT8mFRCnSAW2sSGO">第三步：算相似度，取最像的</span>
+      <span class="n" data-page-node-id="gwEwhoRgmcPNhBNfLCa0do">问题向量和库里每个块向量各算一次余弦相似度（就是两个箭头夹角的余弦）</span>
+    </div>
+    <div class="hits" id="hits" data-page-node-id="IGBySwjVOE1M0EEiPRkoEt"></div>
+  </section>
+
+  <!-- ═════════════ ⑤ 指标 + 对比 + 结论 ═════════════ -->
+  <section class="cmp" data-page-node-id="yZZHQ7zKsoAjbj7XGiGHbm">
+    <div class="side bad" data-page-node-id="2NC2KWrlnSyrDcFPUuUmO0">
+      <div class="h" data-page-node-id="iRyXJ1PUEcpVsINtIw7TzA"><span class="d" data-page-node-id="TeGSJsGgoLP8jIAjOXX3qA"></span><span class="t" data-page-node-id="iCbzm3IDEreHhhT2AlsmoU">关键词匹配（老办法）</span></div>
+      <div class="v" data-page-node-id="kEwayP2sgvl8sXp7jbLHZM"><span class="big" id="kwN" data-page-node-id="NgPfBY32RAaSWuBcOalZCu">0</span><span class="un" data-page-node-id="YEW8zndJruCFh1cn1mVLGE">条结果</span></div>
+      <div class="n2" id="kwNote" data-page-node-id="5nYHNlrUNZSXJhaeommn3b">按字面找，问题里的词在哪个块里出现过就返回哪个块。</div>
+    </div>
+    <div class="side good" data-page-node-id="PYrQGy6ExkKekMuFyJUOWj">
+      <div class="h" data-page-node-id="MRdVBjamA9Y3tDluvuh5jE"><span class="d" data-page-node-id="nHxBh999e2Q21ciQBJS3KC"></span><span class="t" data-page-node-id="PdBBKLZu7ngCB0DsGJBUH4">向量检索（现在）</span></div>
+      <div class="v" data-page-node-id="KZpxwYXxNRBMXubjASVvVk"><span class="big" id="vN" data-page-node-id="V748HAaaXZ0rQeFVC51JWP">0.89</span><span class="un" data-page-node-id="6OTKQdhp9FzMWCvtQFueJi">Top1 相似度</span></div>
+      <div class="n2" id="vNote" data-page-node-id="gM35A4qqFFkoxfSDVPPxLZ">把「意思」折成数字后比距离，说法不一样也能命中。</div>
+    </div>
+  </section>
+
+  <section class="mets" data-page-node-id="whszsqT6DwhAGoDH2Y0pLk">
+    <div class="met" data-page-node-id="MBGiKqJJGPe8tUduplCaHZ"><div class="mv" data-page-node-id="aVOkJHCyQXXpMYGBV3E0X8">1024<em data-page-node-id="fTvuXC0OlTDZZI7dGslAYw">维</em></div><div class="ml" data-page-node-id="ERBQCexaUfvSEgl8M5XMTo">每个文本块被压成的数字个数</div></div>
+    <div class="met" data-page-node-id="hhsdbGA2SJ8HYQHkEL7KpT"><div class="mv" data-page-node-id="FE78ttwijENB6IPtoUofsK">7<em data-page-node-id="ppNIHmUlyvpXAYtnQ2QeFT">个块</em></div><div class="ml" data-page-node-id="xMQz8E8fGoYCWOh6tCTy8N">这个小知识库里待检索的向量条数</div></div>
+    <div class="met" data-page-node-id="6uSsQPM2AU6frmtqJdmAC7"><div class="mv" id="mTop" data-page-node-id="V8OgE6JCzHVbBb2tO7eBU1">0.89</div><div class="ml" id="mTopL" data-page-node-id="5Xjv2XB4Dz9PK8K0DENfuF">本次检索的最高相似度</div></div>
+  </section>
+
+  <section class="concl" data-page-node-id="NiNePga4dZbQQQvxZOD3IK"><p id="concl" data-page-node-id="H4nrVlbJE8W1tM9Pl92CHI"></p></section>
+
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════════════════════
+   数据说明（重要）
+   下面的 12 维向量不是随手编的：先手工给出 10 个对象两两之间的目标余弦
+   相似度（按语义远近），构造 Gram 矩阵后做 Cholesky 分解 + 正交旋转，得到
+   一组「行模长为 1、内积恰好等于目标相似度」的 12 维向量。也就是说：
+   图上看着近的两句，算出来的相似度数值一定也高 —— 图和数字是同一份数据。
+   真实模型输出 1024 维，这里只展示可读的 12 维（页面已注明）。
+   ══════════════════════════════════════════════════════════════════════ */
+
+const CL = {
+  A:{c:"#0E41B6", n:"设备故障类"},
+  B:{c:"#009965", n:"报销类"},
+  C:{c:"#E87000", n:"休假类"}
+};
+
+/* 语义空间坐标：viewBox 1416 × 424，y 向下
+   lb = 标签方位，第一位 r/l 左右，第二位 t/b 上下
+   三簇刻意拉开，中间的空白就是「语义距离」 */
+const BLOCKS = [
+  {t:"打印机又卡纸了",   c:"A", src:"IT 服务台常见问题",  x:150,  y:292, lb:"rb",
+   v:[-0.62,-0.23,-0.10,-0.51,-0.09,-0.39,-0.10,-0.02,-0.10, 0.10,-0.11, 0.31]},
+  {t:"笔记本开不了机",   c:"A", src:"IT 服务台常见问题",  x:268,  y:250, lb:"rt",
+   v:[-0.59,-0.32,-0.15,-0.26,-0.15,-0.16,-0.04,-0.33,-0.20, 0.18,-0.29, 0.39]},
+  {t:"会议室投影没信号", c:"A", src:"IT 服务台常见问题",  x:160,  y:196, lb:"lt",
+   v:[-0.65,-0.00,-0.13,-0.41,-0.10,-0.25,-0.11,-0.42,-0.16, 0.29,-0.05, 0.11]},
+  {t:"差旅费怎么报销",   c:"B", src:"差旅费报销管理办法", x:1074, y:116, lb:"rb",
+   v:[-0.12,-0.53,-0.25,-0.02, 0.31, 0.07,-0.46, 0.11,-0.03, 0.28,-0.23,-0.43]},
+  {t:"发票丢了怎么办",   c:"B", src:"差旅费报销管理办法", x:1210, y:100, lb:"rb",
+   v:[ 0.14,-0.76,-0.14,-0.12, 0.04,-0.06,-0.23,-0.09, 0.07, 0.36, 0.14,-0.38]},
+  {t:"年假申请流程",     c:"C", src:"员工休假管理规定",   x:912,  y:316, lb:"lb",
+   v:[ 0.10,-0.11,-0.09,-0.20, 0.10,-0.35, 0.33, 0.00,-0.65, 0.06,-0.27,-0.45]},
+  {t:"调休怎么算",       c:"C", src:"员工休假管理规定",   x:1046, y:366, lb:"lt",
+   v:[-0.07,-0.17, 0.03, 0.11, 0.02,-0.30,-0.01, 0.03,-0.86,-0.09, 0.14,-0.30]}
+];
+
+const QS = [
+  { t:"出差回来怎么报账", kw:0, x:990, y:48, lb:"lb",
+    v:[ 0.07,-0.29,-0.27,-0.04, 0.11, 0.02,-0.65, 0.15,-0.14, 0.26,-0.41,-0.37],
+    hits:[["差旅费怎么报销",0.89],["发票丢了怎么办",0.58],["年假申请流程",0.24]],
+    kwNote:"「出差」「回来」「报账」这些词，在 7 个文本块里一个都没出现过。",
+    vNote:"Top1 是「差旅费怎么报销」—— 和问题一个字都不重合。",
+    concl:"「出差回来怎么报账」和命中它的「差旅费怎么报销」<b>没有一个相同的词</b>，向量相似度却有 <em>0.89</em>。关键词匹配在这里是 0 条结果；向量比的是「意思」，所以照样把它捞了出来。"
+  },
+  { t:"电脑黑屏打不开", kw:0, x:206, y:152, lb:"lt",
+    v:[-0.46,-0.37,-0.41,-0.39,-0.31,-0.09,-0.03,-0.26,-0.18,-0.14,-0.18, 0.29],
+    hits:[["笔记本开不了机",0.87],["打印机又卡纸了",0.79],["会议室投影没信号",0.71]],
+    kwNote:"库里写的是「笔记本」「开不了机」，用户说的是「电脑」「黑屏」—— 没有一个词对上。",
+    vNote:"Top1 是「笔记本开不了机」—— 换个说法，照样找得到。",
+    concl:"「电脑黑屏打不开」和「笔记本开不了机」<b>没有一个相同的词</b>，向量相似度 <em>0.87</em>；连 Top2、Top3 也都是同一类设备故障 —— 三个块本来就聚在同一个团里。"
+  },
+  { t:"还有几天年假能休", kw:1, x:856, y:250, lb:"lt",
+    v:[-0.10,-0.15,-0.07, 0.16,-0.03,-0.58, 0.24,-0.05,-0.42,-0.11,-0.22,-0.55],
+    hits:[["年假申请流程",0.83],["调休怎么算",0.72],["差旅费怎么报销",0.21]],
+    kwNote:"只有「年假」这一个词在库里出现过 —— 字面匹配勉强能捞到一条。",
+    vNote:"Top1 是「年假申请流程」，Top2 是「调休怎么算」—— 同属一份文档。",
+    concl:"这一条只和「年假申请流程」重合了「<b>年假</b>」一个词，字面匹配勉强能用。真正救场的是上面那两个 —— <b>一个字都不重合，却照样命中最该命中的块</b>。另外注意 Top3 只有 0.21：<em>相似度是连续值</em>，实践中要设一条阈值把它挡掉。"
+  }
+];
+
+const MAXV = 0.92;      /* 数字条的统一量程，保证不同向量之间可以直接比形状 */
+const MAXH = 68;        /* 条的最大像素高度 */
+
+/* ── 工具 ── */
+let timers = [];
+const after = (ms, fn) => timers.push(setTimeout(fn, ms));
+const clearAll = () => { timers.forEach(clearTimeout); timers = []; };
+
+/* ⚠️ 不用 requestAnimationFrame：headless 截图时 rAF 可能一帧都不触发，
+   动画会永远停在初始态（点没飞到位、条没长出来、结果卡空白）。
+   统一走「改样式 → void 强制重排 → setTimeout 设目标值」这条路径。 */
+const reflow = el => void el.offsetHeight;
+
+const $  = id => document.getElementById(id);
+const sp = $("sp");
+let gPts, gLnk, qpt = null;
+
+/* ═══════════ 语义空间：静态部分（只构建一次）═══════════ */
+function buildSpace(){
+  let s = "<g>";
+  let lx = 54;
+  ["A","B","C"].forEach(k => {
+    s += `<circle cx="${lx}" cy="34" r="7.5" fill="${CL[k].c}"/>`;
+    s += `<text class="legend" x="${lx + 17}" y="39">${CL[k].n}</text>`;
+    lx += 24 + CL[k].n.length * 15.4 + 42;
+  });
+  s += "</g>";
+  s += `<g id="gLnk"></g><g id="gPts"></g>`;
+  sp.innerHTML = s;
+  gLnk = sp.querySelector("#gLnk");
+  gPts = sp.querySelector("#gPts");
+  gPts.insertAdjacentHTML("beforeend", BLOCKS.map(b => ptSvg(b)).join(""));
+}
+
+function ptSvg(b){
+  const dx = b.lb[0] === "r" ? 20 : -20;
+  const dy = b.lb[1] === "b" ? 28 : -13;
+  const an = b.lb[0] === "r" ? "start" : "end";
+  return `<g class="pt enter" data-t="${b.t}" style="--tx:${b.x}px;--ty:${b.y}px">
+    <circle class="core" cx="0" cy="0" r="13.5" fill="${CL[b.c].c}"/>
+    <text class="lbl" x="${dx}" y="${dy}" text-anchor="${an}" dominant-baseline="middle">${b.t}</text>
+  </g>`;
+}
+
+function qSvg(q){
+  const dx = q.lb[0] === "r" ? 24 : -24;
+  const dy = q.lb[1] === "b" ? 31 : -15;
+  const an = q.lb[0] === "r" ? "start" : "end";
+  return `<g class="pt qpt enter" style="--tx:${q.x}px;--ty:${q.y}px">
+    <circle cx="0" cy="0" r="18" fill="none" stroke="#0B1524" stroke-width="2" opacity=".34"/>
+    <circle class="core" cx="0" cy="0" r="14" fill="#0B1524" stroke="none"/>
+    <text class="lbl" x="${dx}" y="${dy}" text-anchor="${an}" dominant-baseline="middle"
+          style="font-weight:600;fill:#0B1524">${q.t}</text>
+  </g>`;
+}
+
+/* ═══════════ 数字条 ═══════════ */
+function buildBars(){
+  $("bars").innerHTML = Array.from({length:12}, () =>
+    `<div class="bar"><div class="bu"><i></i></div><div class="ax"></div><div class="bd"><i></i></div><div class="nv"></div></div>`
+  ).join("");
+}
+
+function barsTo(v, animate){
+  const els = [...document.querySelectorAll(".bar")];
+  const put = (b, i) => {
+    const val = v[i], h = Math.min(1, Math.abs(val) / MAXV) * MAXH;
+    const up = b.querySelector(".bu i"), dn = b.querySelector(".bd i"), nv = b.querySelector(".nv");
+    up.style.transition = dn.style.transition = nv.style.transition = "";
+    up.style.height = val > 0 ? h + "px" : "0px";
+    dn.style.height = val < 0 ? h + "px" : "0px";
+    nv.textContent = (val >= 0 ? "+" : "−") + Math.abs(val).toFixed(2);
+    nv.className = "nv" + (val >= 0 ? " pos" : "");
+  };
+
+  if(!animate){
+    els.forEach((b,i) => {
+      const up = b.querySelector(".bu i"), dn = b.querySelector(".bd i"), nv = b.querySelector(".nv");
+      up.style.transition = dn.style.transition = nv.style.transition = "none";
+      up.style.height = dn.style.height = "0px";
+      nv.classList.remove("show");
+      put(b,i);
+      reflow(b);
+      up.style.transition = dn.style.transition = nv.style.transition = "";
+    });
+    return;
+  }
+
+  /* 先把所有条归零并禁用过渡，强制重排让浏览器记下这个起点，
+     再恢复过渡、依次设目标高度 —— 这样才有生长动画。 */
+  els.forEach(b => {
+    const up = b.querySelector(".bu i"), dn = b.querySelector(".bd i"), nv = b.querySelector(".nv");
+    up.style.transition = dn.style.transition = nv.style.transition = "none";
+    up.style.height = dn.style.height = "0px";
+    nv.classList.remove("show");
+  });
+  reflow($("bars"));
+  els.forEach((b,i) => {
+    const up = b.querySelector(".bu i"), dn = b.querySelector(".bd i"), nv = b.querySelector(".nv");
+    up.style.transition = dn.style.transition = nv.style.transition = "";
+    after(30 + i * 26, () => { put(b,i); nv.classList.add("show"); });
+  });
+}
+
+/* ═══════════ 连线 ═══════════ */
+function drawLinks(q){
+  gLnk.innerHTML = "";
+  q.hits.forEach(([t,sim],i) => {
+    const b = BLOCKS.find(x => x.t === t);
+    const L = Math.hypot(b.x - q.x, b.y - q.y);
+    const col = i === 0 ? "#0E41B6" : (sim < 0.3 ? "#C6D1DE" : "#8FACD8");
+    const w   = i === 0 ? 3.4 : (sim < 0.3 ? 1.6 : 2.2);
+    gLnk.insertAdjacentHTML("beforeend",
+      `<line class="link" x1="${q.x}" y1="${q.y}" x2="${b.x}" y2="${b.y}"
+             stroke="${col}" stroke-width="${w}"
+             style="stroke-dasharray:${L};stroke-dashoffset:${L}"></line>`);
+    if(i !== 0) return;   /* 只给 Top1 在图上标注数值 —— 三条都标必压字，
+                             其余分值在下方结果卡里都有 */
+    let px = b.y - q.y, py = -(b.x - q.x);      /* 线段的垂直方向 */
+    const pl = Math.hypot(px, py) || 1;
+    if(py > 0){ px = -px; py = -py; }           /* 固定取「向上」那一侧 */
+    const mx = (q.x + b.x) / 2 + px / pl * 21;
+    const my = (q.y + b.y) / 2 + py / pl * 21;
+    gLnk.insertAdjacentHTML("beforeend",
+      `<text class="scal" x="${mx}" y="${my}" text-anchor="middle">${sim.toFixed(2)}</text>`);
+  });
+  reflow(gLnk);
+  gLnk.querySelectorAll("line.link").forEach(ln => { ln.style.strokeDashoffset = 0; });
+  after(340, () => gLnk.querySelectorAll("text.scal").forEach(t => t.classList.add("show")));
+}
+
+/* ═══════════ 结果卡 ═══════════ */
+function showHits(q){
+  const el = $("hits");
+  el.innerHTML = q.hits.map(([t,sim],i) => {
+    const b = BLOCKS.find(x => x.t === t);
+    const low = sim < 0.3;
+    const cls = i === 0 ? "rcard k0" : (low ? "rcard k2" : "rcard");
+    const mt  = low ? "相似度偏低 · 实践中会被阈值挡掉" : `来自《${b.src}》`;
+    return `<div class="${cls}">
+      <div class="rk"><span class="k">Top${i+1}</span><span class="s">${sim.toFixed(2)}</span><span class="su">余弦相似度</span></div>
+      <div class="tx">${t}</div><div class="mt">${mt}</div></div>`;
+  }).join("");
+  reflow(el);
+  el.querySelectorAll(".rcard").forEach((h,i) => after(i * 110, () => h.classList.add("in")));
+}
+
+/* ═══════════ 指标 / 对比 / 结论 ═══════════ */
+function updMeta(q, reveal){
+  const top = q.hits[0];
+  $("kwN").textContent  = q.kw;
+  $("kwNote").textContent = q.kwNote;
+  $("vN").textContent   = top[1].toFixed(2);
+  $("vNote").textContent = q.vNote;
+  $("mTop").textContent = top[1].toFixed(2);
+  const c = $("concl");
+  c.innerHTML = q.concl;
+  c.classList.toggle("show", !!reveal);
+}
+
+/* ═══════════ 主流程 ═══════════ */
+function play(qi, full){
+  clearAll();
+  const q = QS[qi];
+
+  document.querySelectorAll(".qbtn").forEach((b,i) => b.classList.toggle("on", i === qi));
+  $("txtCap").textContent = "把用户的问题压成同样长度的一串数字";
+  $("txtBox").textContent = q.t;
+
+  gLnk.innerHTML = "";
+  if(qpt){ qpt.remove(); qpt = null; }
+  $("hits").innerHTML = "";
+  $("concl").classList.remove("show");
+  barsTo(q.v, false);
+
+  const T0_BLK = 1160, T0_Q = 60;
+  let t = T0_Q;
+
+  if(full){
+    gPts.querySelectorAll(".pt:not(.qpt)").forEach(g => g.classList.add("enter"));
+    reflow(sp);
+    after(70, () => gPts.querySelectorAll(".pt:not(.qpt)").forEach((g,i) =>
+      after(i * 45, () => g.classList.remove("enter"))));
+    t = T0_BLK;
+  }
+
+  after(t,        () => barsTo(q.v, true));
+  after(t + 300,  () => {
+    gPts.insertAdjacentHTML("beforeend", qSvg(q));
+    qpt = gPts.lastElementChild;
+    reflow(sp);
+  });
+  after(t + 320,  () => qpt && qpt.classList.remove("enter"));
+  after(t + 880,  () => drawLinks(q));
+  after(t + 1120, () => showHits(q));
+  after(t + 1080, () => {
+    /* 命中的块高亮，其余轻微淡出 */
+    /* 只有 Top1 放大 —— 若把 Top2/Top3 一起放大，0.24 那个也会显得「很重要」，
+       反而误导。强弱交给连线的粗细与颜色去表达。 */
+    const hits = q.hits.map(h => h[0]);
+    gPts.querySelectorAll(".pt[data-t]").forEach(g => {
+      const rank = hits.indexOf(g.dataset.t);
+      g.classList.toggle("hit", rank === 0);
+      g.classList.toggle("dim", rank < 0);
+      g.querySelector(".lbl").classList.toggle("hit", rank === 0);
+      g.querySelector(".lbl").classList.toggle("dim", rank < 0);
+    });
+  });
+  after(t + 1320, () => updMeta(q, true));
+}
+
+/* ═══════════ 初始化 ═══════════ */
+
+/* ?static —— 给截图/打印用：关掉一切过渡，元素直接落在终态。
+   正常打开（不带这个参数）动画照常播放，不影响阅读。 */
+if(/[?&]static/.test(location.search)) document.body.classList.add("noanim");
+
+$("qs").innerHTML = QS.map((q,i) =>
+  `<button class="qbtn" data-i="${i}">
+     <div class="qt">${q.t}</div>
+     <div class="qm">关键词匹配：<b>${q.kw} 个词命中</b></div>
+   </button>`).join("");
+
+$("qs").addEventListener("click", e => {
+  const b = e.target.closest(".qbtn");
+  if(b) play(+b.dataset.i, false);
+});
+$("replay").addEventListener("click", () => {
+  const on = document.querySelector(".qbtn.on");
+  play(on ? +on.dataset.i : 0, true);
+});
+
+buildSpace();
+buildBars();
+const Q0 = Math.max(0, Math.min(QS.length - 1,
+  parseInt(new URLSearchParams(location.search).get("q") || "0", 10) || 0));
+updMeta(QS[Q0], false);
+play(Q0, true);
+</script>
+</body>
+</html>

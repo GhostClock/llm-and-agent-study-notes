@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="xJ887uRDFmBknsl4Q2Xr6c">
+<head data-page-node-id="e68iJNtQA0HNNqkMExmGNR">
+<meta charset="UTF-8" data-page-node-id="2D5aplyhcZWAva5lSRAMAB">
+<meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="PvJMhKIDOCyfVHDi4tOyMi">
+<title>② 分隔符切分 · Delimiter-based Chunking</title>
+<style>
+  :root{
+    --ink:#1a1d21; --ink2:#5b6470; --ink3:#8b95a3;
+    --bg:#f4f6f9; --card:#fff; --line:#e6e9ef;
+    --brand:#003366; --red:#e5484d; --redbg:#ffe1e2; --redink:#b4232a;
+    --ok:#1a7f52; --okbg:#e3f5ec;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased; line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:36px 24px 64px;}
+
+  header{margin-bottom:26px;}
+  .eyebrow{font-size:12px;letter-spacing:1.6px;color:var(--ink3);font-weight:600;margin-bottom:10px;}
+  h1{font-size:27px;margin:0 0 10px;letter-spacing:-.3px;color:var(--brand);font-weight:700;}
+  h1 .en{font-size:14px;font-weight:500;color:var(--ink3);letter-spacing:.2px;margin-left:8px;}
+  .lede{margin:0 0 14px;color:var(--ink2);font-size:14.5px;max-width:760px;}
+  .tags{display:flex;gap:8px;flex-wrap:wrap;}
+  .tag{font-size:12px;padding:3px 10px;border-radius:20px;background:#eaeef4;color:#4a5566;font-weight:500;}
+  .tag.on{background:#e2ecf7;color:var(--brand);}
+  .tag.good{background:var(--okbg);color:var(--ok);}
+  .tag.warn{background:var(--redbg);color:var(--redink);}
+
+  .card{
+    background:var(--card);border-radius:14px;padding:22px 24px;
+    box-shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px -12px rgba(16,24,40,.14);
+    margin-bottom:18px;
+  }
+  .card-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:4px;}
+  h2{font-size:15px;margin:0;font-weight:600;color:var(--ink);letter-spacing:.1px;}
+  .hint{font-size:12.5px;color:var(--ink3);margin:6px 0 0;}
+
+  /* ---------- controls ---------- */
+  .ctrl-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px;}
+  .ctrl-row label{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--ink2);margin-bottom:8px;}
+  .ctrl-row label b{font-size:15px;color:var(--brand);font-variant-numeric:tabular-nums;font-weight:700;}
+  .ctrl-row label b i{font-style:normal;font-size:11.5px;color:var(--ink3);font-weight:500;}
+  input[type=range]{width:100%;accent-color:var(--brand);height:22px;cursor:pointer;margin:0;}
+  .ctrl-note{grid-column:1/-1;font-size:12.5px;color:var(--ink3);border-top:1px dashed var(--line);padding-top:12px;margin-top:2px;}
+  .ctrl-note b{color:var(--red);font-weight:600;}
+
+  /* 分隔符选择器 */
+  .picker{display:flex;gap:8px;flex-wrap:wrap;}
+  .pbtn{
+    font-family:inherit;font-size:13px;padding:8px 14px;border-radius:9px;cursor:pointer;
+    border:1px solid var(--line);background:#fbfcfe;color:var(--ink2);
+    display:inline-flex;align-items:center;gap:7px;transition:all .15s;
+  }
+  .pbtn code{font-size:11.5px;background:#eef2f7;padding:1px 5px;border-radius:4px;color:#41505f;}
+  .pbtn:hover{border-color:#c4d2e2;}
+  .pbtn.is-on{background:#e8f0f9;border-color:#9dbbdc;color:var(--brand);font-weight:600;}
+  .pbtn.is-on code{background:#d8e6f5;color:var(--brand);}
+
+  /* ---------- 文本流 ---------- */
+  .textflow{margin-top:14px;padding-top:14px;font-size:15px;line-height:2.5;letter-spacing:.4px;color:var(--ink);text-align:justify;}
+  .seg{padding:4px 0;border-radius:3px;}
+  .seg.hl{border-radius:3px;box-shadow:inset 0 0 0 2px rgba(0,51,102,.6);}
+  .textflow.focus .seg:not(.hl){opacity:.2;}
+  .brk{position:relative;display:inline-block;width:0;height:1em;vertical-align:-.12em;}
+  .brk::before{
+    content:"";position:absolute;left:-1.5px;top:-.4em;width:3px;height:1.5em;
+    background:var(--ok);border-radius:2px;opacity:.85;
+  }
+  .brk::after{
+    content:"";position:absolute;left:-3px;top:-.78em;width:6px;height:6px;border-radius:50%;background:var(--ok);
+  }
+  /* 断点同时是两个位置：向下的小三角 = 上一块到此结束 */
+  .brk::after{box-shadow:0 1.15em 0 -1px var(--ok);}
+
+  /* 块编号胶囊：零宽锚点 + 绝对定位，浮在块起点上方，不打断正文排版。
+     top 用 px 硬编码 —— 见 headless-chrome-screenshot skill 坑 #11：
+     子元素设了 font-size 之后 em 的基准变成它自己，用 em 会算错。 */
+  .ctag{position:relative;display:inline-block;width:0;height:1em;vertical-align:-.1em;}
+  .ctag i{
+    position:absolute;left:7px;top:-20px;
+    min-width:18px;height:15px;border-radius:8px;box-sizing:border-box;
+    font-style:normal;font-size:10px;line-height:15px;text-align:center;
+    color:#fff;font-weight:700;letter-spacing:.2px;white-space:nowrap;
+    padding:0 4px;box-shadow:0 1px 3px rgba(16,24,40,.28);
+  }
+  .ctag.hl i{box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(0,51,102,.5);}
+
+  /* ---------- 块长条形图 ---------- */
+  .bars{margin-top:8px;}
+  .bar-row{display:grid;grid-template-columns:58px 1fr 108px;gap:12px;align-items:center;
+           margin-bottom:9px;border-radius:8px;transition:background .15s ease;}
+  .bar-row.hl{background:#eef4fb;box-shadow:0 0 0 1px #d3e0ef;}
+  .bars.focus .bar-row:not(.hl){opacity:.3;}
+  .bar-name{font-size:12px;color:var(--ink2);text-align:right;font-variant-numeric:tabular-nums;}
+  .bar-name i{display:inline-block;width:8px;height:8px;border-radius:2px;
+              margin-right:5px;vertical-align:0;}
+  .bar-track{position:relative;height:26px;background:#f2f5f9;border-radius:6px;overflow:hidden;}
+  .bar-fill{
+    height:100%;border-radius:6px;transition:width .25s ease;
+    background:linear-gradient(90deg,#7fb2a0,#5ea58e);
+  }
+  .bar-fill.over{background:linear-gradient(90deg,#f0906a,#e5484d);}
+  .bar-val{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:6px;}
+  .bar-val b{color:var(--ink);font-weight:700;font-size:13px;}
+  .bar-val .ov{color:var(--redink);font-weight:600;font-size:11px;background:var(--redbg);padding:1px 6px;border-radius:20px;}
+  .bar-axis{
+    display:grid;grid-template-columns:58px 1fr 108px;gap:12px;margin-top:2px;
+  }
+  .axis-line{
+    position:relative;height:22px;border-top:1px dashed #ccd6e2;
+  }
+  .axis-tick{position:absolute;top:-5px;transform:translateX(-50%);font-size:11px;color:var(--ink3);background:var(--card);padding:0 4px;}
+  .axis-thr{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #e5484d;opacity:.55;}
+
+  /* ---------- 区间对比 ---------- */
+  .range-row{display:grid;grid-template-columns:132px 1fr 128px;gap:12px;align-items:center;margin-bottom:11px;}
+  .range-name{font-size:12.5px;color:var(--ink2);text-align:right;}
+  .range-name b{color:var(--ink);font-weight:600;}
+  .range-track{position:relative;height:22px;background:#f1f4f8;border-radius:6px;}
+  .range-span{position:absolute;top:0;height:100%;border-radius:6px;transition:all .25s ease;}
+  .range-span.fixed{width:6px;transform:translateX(-50%);background:#4f7fb5;box-shadow:0 0 0 2px rgba(79,127,181,.18);}
+  .range-span.wide{background:linear-gradient(90deg,#f2b06a,#e5484d);}
+  .range-val{font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums;}
+  .range-val b{color:var(--ink);font-weight:700;}
+
+  /* ---------- 统计 ---------- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+  .stat{background:#f8fafc;border-radius:10px;padding:14px 16px;border:1px solid #eef1f6;}
+  .stat .k{font-size:12px;color:var(--ink3);margin-bottom:5px;}
+  .stat .v{font-size:23px;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums;line-height:1.2;}
+  .stat .v small{font-size:12.5px;font-weight:500;color:var(--ink3);margin-left:2px;}
+  .stat .sub{font-size:11.5px;color:var(--ink3);margin-top:3px;}
+  .stat.warn .v{color:var(--red);}
+
+  footer{margin-top:26px;font-size:12.5px;color:var(--ink3);line-height:1.9;}
+  footer b{color:var(--ink2);font-weight:600;}
+
+  @media (max-width:720px){
+    .wrap{padding:24px 16px 48px;}
+    .ctrl-grid{grid-template-columns:1fr;}
+    .stats{grid-template-columns:1fr 1fr;}
+    .bar-row,.bar-axis{grid-template-columns:46px 1fr 84px;}
+    .range-row{grid-template-columns:96px 1fr 100px;}
+    h1{font-size:22px;} h1 .en{display:block;margin:4px 0 0;}
+    .textflow{font-size:14px;}
+  }
+</style>
+</head>
+<body data-page-node-id="wl64eJTIYZ8eRxQiEtlbcx">
+<div class="wrap" data-page-node-id="Upnk1xytA8nxBw9p1bUNSu">
+
+  <header data-page-node-id="fzBg6FHDdJphpfgkCbE8hf">
+    <div class="eyebrow" data-page-node-id="QhQVIK0oRUFWrDBxYndnFm">分块方式图鉴 · 02 / 06</div>
+    <h1 data-page-node-id="HzFcNNKU6goZyQiYsPDDR4">分隔符切分<span class="en" data-page-node-id="VXD4edf2bivGXBDiRQVx2H">Delimiter-based Chunking</span></h1>
+    <p class="lede" data-page-node-id="zlpervGWjG9BM0gdWjnq0f">只按指定的分隔符切开。切点必然落在自然边界上，一个句子都不会被切断 —— 代价是块长完全不由你决定。</p>
+    <div class="tags" data-page-node-id="3hA0YEJh9ZGDKinFMpTXAU">
+      <span class="tag" data-page-node-id="fGu3QVF8r1cPenSeSPsuA0">规则档</span>
+      <span class="tag" data-page-node-id="3VWAYn0dL9K8mVVOTOiVz9">无需模型</span>
+      <span class="tag good" data-page-node-id="6u64dDRC90q2r9r7rfJWBi">切点天然完整</span>
+      <span class="tag warn" data-page-node-id="xTZ4bpw45Mvg1be14NJcPF">块长不可控</span>
+    </div>
+  </header>
+
+  <section class="card" data-page-node-id="4YiQNkioqjM0UDGUG3qKDC">
+    <div class="ctrl-grid" data-page-node-id="hfFJDefEpeyP8ZqQGH2egX">
+      <div class="ctrl-row" style="grid-column:1/-1" data-page-node-id="NDXTKLGtsXteJzgyzNf4pC">
+        <label data-page-node-id="BWktaQiBrLtmwGUHUPOqld"><span data-page-node-id="wSCP9CFehEe1RBF8iv7RhE">按哪个分隔符切</span></label>
+        <div class="picker" id="picker" data-page-node-id="ShEDHOXkVjLNDo4O86JPqE">
+          <button class="pbtn is-on" data-mode="para" data-page-node-id="cVksE2AsyOhbYSTcMi7g48">段落 <code data-page-node-id="GHbbfsFGKNfjBF1EVK84Ko">\n\n</code></button>
+          <button class="pbtn" data-mode="sent" data-page-node-id="YIpgHImqRZqlKaYPWeyFE7">句子 <code data-page-node-id="c0nTbRGFJgstmqy7SvgEzM">。</code></button>
+          <button class="pbtn" data-mode="line" data-page-node-id="8tkED0jQiWecUiy20rENPR">换行 <code data-page-node-id="2PEsCJpKoPjEb8IWMQE1iH">\n</code></button>
+        </div>
+      </div>
+      <div class="ctrl-row" style="grid-column:1/-1" data-page-node-id="p7bSS905hbyMQsRqkVWZ4q">
+        <label data-page-node-id="jLrrojX4i9demJJr8PDA1S"><span data-page-node-id="mCIbX0SMl5NgoahJeStX4Y">安全阀 max_len（超过就必须再切一次）</span><b data-page-node-id="Au02xXud1ZD7pzXt8QXjoA"><span id="maxVal" data-page-node-id="SnFeYUw65OE5GFJVGx4mxQ">100</span><i data-page-node-id="17XOXZXiwqlyV31dld881R">字</i></b></label>
+        <input type="range" id="maxlen" min="30" max="200" step="5" value="100" data-page-node-id="qgAqc1vQQDXTDaABRpLZh7">
+      </div>
+      <div class="ctrl-note" id="note" data-page-node-id="X0UOs00pEUOOLghLhAMxKd"></div>
+    </div>
+  </section>
+
+  <section class="card" data-page-node-id="ENkBWNljBWFjKuk3KBV2cF">
+    <div class="card-head" data-page-node-id="LBWsikhFk5FqrPP1QtHUKH">
+      <h2 data-page-node-id="LudJsJhYEVACDEWz9bGFqC">原文被切成了什么样</h2>
+      <div class="legend" style="font-size:12px;color:var(--ink2);display:flex;gap:16px;align-items:center;flex-wrap:wrap;" data-page-node-id="uiQ3WBs1bANSwGHAECAET3">
+        <span style="display:inline-flex;align-items:center;gap:6px;" data-page-node-id="voga3yqwHeJUzeT2mLOKOs">
+          <i style="width:3px;height:15px;background:#1a7f52;border-radius:2px;display:inline-block;box-shadow:0 -3px 0 -1px #1a7f52,0 3px 0 -1px #1a7f52;" data-page-node-id="OaJ0OhXHx0VmJ8tuCVqSyd"></i>自然断点（<b style="color:#1a7f52">上点=前块结束，下点=后块开始</b>）
+        </span>
+        <span style="display:inline-flex;align-items:center;gap:6px;">
+          <i style="width:18px;height:15px;border-radius:8px;background:var(--brand);color:#fff;font-size:10px;line-height:15px;text-align:center;font-weight:700;font-style:normal;display:inline-block;">3</i>块编号（标在块的起点上方）
+        </span>
+      </div>
+    </div>
+    <p class="hint" data-page-node-id="BHqru2EA7W1QnIKsz9MIDS">没有一处红色 —— 这就是分隔符切分的价值：<b style="color:#1a7f52" data-page-node-id="etwdKvoPpOqDnexdei5kMI">切点全部落在句子或段落边界上</b>，块首尾都是完整语义。<br>
+      <b>注意这里不需要给切割点分色</b>：块与块首尾相接、互不重叠，所以「前一块的结束」和「后一块的开始」永远是同一个位置（上下两个绿点就是这两重身份）。定长切分因为有重叠，两个位置会错开，才必须分红蓝两色。</p>
+    <div class="textflow" id="flow" data-page-node-id="rfGITRDbCHWBLF006SZc9n"></div>
+  </section>
+
+  <section class="card" data-page-node-id="9fnb7yYJCCWN1zL7AswmtD">
+    <div class="card-head" data-page-node-id="b6AUGwP2dE0TMqaBBB3BVG">
+      <h2 data-page-node-id="K82JIo5522YH3qh4sG5twd">每块有多长</h2>
+      <span class="hint" data-page-node-id="hYxTaH5S70grQsw0R0fN14">条长 ∝ 字符数 ｜ 红色对不齐 = 块长失控</span>
+    </div>
+    <div class="bars" id="bars" data-page-node-id="EnnvUNEQsg3sYd8r5HnTzF"></div>
+  </section>
+
+  <section class="card" data-page-node-id="wAcDwXm6BSHWdUHkOLABGW">
+    <div class="stats" id="stats" data-page-node-id="g6HTcvIAwBVbqcJ2jSzKGX"></div>
+    <div style="font-size:12.5px;color:var(--ink3);margin-bottom:12px;" data-page-node-id="tElvGA1BS4dK5SMsRO31ot">同样一段原文，两种切法的块长跨度对比：</div>
+    <div id="compare" data-page-node-id="oylc6G3H86ZLrB6AnPKYb3"></div>
+    <p class="hint" id="cmpNote" data-page-node-id="sgrE2fDFhOK0xt0TpAUGED"></p>
+  </section>
+
+  <footer data-page-node-id="l36qYk3EvspJlHMOyJLuCN">
+    <b data-page-node-id="SiDJQKYAazPxEGMOuiYRL9">一句话记住它：</b>分隔符切分买到的是「切点干净」，付出的是「长度失控」。<br data-page-node-id="MejvO0RoSfuucD7s1s3Pep">
+    <b data-page-node-id="lckCJlBj3LcWTkBvEonCF0">适用：</b>格式高度规整的文本（按行记录的数据、逐条问答、日志条目）、撰写时段落长度天然接近的文档、必须保留完整段落边界的场景（法条、条款）。<br data-page-node-id="qPoMBbgmHIhJl8SXDOBhAe">
+    <b data-page-node-id="l6a7ADz2Vt4sBTJa0EHLjC">铁律：</b>max_len 是必填的安全阀。超过它的块必须再切一次，<b data-page-node-id="2vWxuQ8WV3ZRvcufTAFGeS">绝不能静默截断</b> —— 截断不报错，但内容真的丢了。<br data-page-node-id="bDEnAOg61l9Zs7Sbp84nNF">
+    <b data-page-node-id="K7AmlkjHQpP10yMmJDcvG2">与递归切分的关系：</b>递归切分 = 分隔符切分 + 长度上限 + 降级链。本方式是这个超集的一个特例。
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var PARAS = [
+    "向量检索的第一步，是把文档切分成一个个块。",
+    "块的大小直接决定检索的质量上限。如果块切得太大，无关内容会稀释掉关键信息，模型的注意力被摊薄。反过来，如果块切得太小，语义又会被边界拦腰截断，指代关系随之丢失。理想情况下，召回单元应当尽可能接近回答单元。粒度对上了，精确率和召回率才可能同时好看。",
+    "这就要求切分的时候理解文本自身的语义结构。",
+    "而不是简单地按固定长度均匀分割。定长切分恰恰是后者，它不看内容，只看长度，所以实现最简单，也最容易切坏。"
+  ];
+
+  var FULL = PARAS.join("");
+  var SENTS = (function(){
+    var out = [], enders = "。！？；";
+    PARAS.forEach(function(t){
+      var start = 0;
+      for (var i = 0; i < t.length; i++){
+        if (enders.indexOf(t[i]) >= 0){ out.push(t.slice(start, i + 1)); start = i + 1; }
+      }
+      if (start < t.length) out.push(t.slice(start));
+    });
+    return out;
+  })();
+
+  var $ = function(id){ return document.getElementById(id); };
+  var esc = function(s){
+    return s.replace(/[&<>"]/g, function(m){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m];
+    });
+  };
+  function hue(i){ return (160 + i * 47) % 360; }
+  function col(i, l){ return "hsl(" + hue(i) + " 65% " + l + "%)"; }
+
+  var MODES = {
+    para: { label: "段落 \\n\\n", chunks: PARAS.slice(), note: "按段落切：切点干净，但段落之间长短悬殊 —— 有的一句话成段，有的几百字不换行。" },
+    sent: { label: "句子 。", chunks: SENTS.slice(), note: "按句子切：块长均匀多了，但块数暴增、每块很短，\"它的默认值\"这类指代容易丢上下文。" },
+    line: { label: "换行 \\n", chunks: [FULL], note: "本文档里根本没有换行符 —— 分隔符不存在时，整篇会变成一块，直接撞上 max_len。" }
+  };
+
+  var state = { mode: "para" };
+
+  var flowEl = $("flow"), barsEl = $("bars");
+  var segEls = [], rowEls = [];
+
+  function render(){
+    var maxLen = +$("maxlen").value;
+    $("maxVal").textContent = maxLen;
+
+    var chunks = MODES[state.mode].chunks;
+    var lens = chunks.map(function(c){ return c.length; });
+    var longest = Math.max.apply(null, lens);
+    var shortest = Math.min.apply(null, lens);
+    var overCount = lens.filter(function(l){ return l > maxLen; }).length;
+
+    $("note").innerHTML = MODES[state.mode].note +
+      " 安全阀设在 <b>" + maxLen + " 字</b>，当前有 " +
+      (overCount ? "<b>" + overCount + " 块超限</b>" : "0 块超限") + "。";
+
+    // ---------- 文本流 ----------
+    var html = "", offset = 0;
+    chunks.forEach(function(c, i){
+      var start = offset; offset += c.length;
+      if (i > 0) html += '<span class="brk" title="自然断点：块 ' + i + ' 到此结束，同时是块 ' +
+        (i + 1) + ' 的开始（同一位置）"></span>';
+      html += '<span class="ctag" data-idx="' + i + '"><i style="background:' + col(i, 42) +
+        '" title="块 ' + (i + 1) + ' 起点（第 ' + (start + 1) + ' 字起）">' + (i + 1) + '</i></span>';
+      html += '<span class="seg" data-idx="' + i + '" data-start="' + start +
+        '" style="background:' + col(i, 88) + ';border-bottom:2.5px solid ' + col(i, 62) +
+        '">' + esc(c) + '</span>';
+    });
+    $("flow").innerHTML = html;
+
+    // ---------- 块长条形图 ----------
+    var scaleMax = Math.max(longest, maxLen);
+    var bars = "", offB = 0;
+    chunks.forEach(function(c, i){
+      var bStart = offB; offB += c.length;
+      var pct = c.length / scaleMax * 100;
+      var over = c.length > maxLen;
+      bars += '<div class="bar-row" data-idx="' + i + '" title="块 ' + (i + 1) +
+        '：原文第 ' + (bStart + 1) + '–' + offB + ' 字，共 ' + c.length + ' 字">' +
+        '<div class="bar-name"><i style="background:' + col(i, 42) + '"></i>块 ' + (i + 1) + '</div>' +
+        '<div class="bar-track"><div class="bar-fill' + (over ? " over" : "") +
+          '" style="width:' + pct.toFixed(2) + '%"></div></div>' +
+        '<div class="bar-val"><b>' + c.length + '</b> 字' +
+          (over ? '<span class="ov">超限</span>' : '') + '</div>' +
+        '</div>';
+    });
+    // 坐标轴 + 阈值线
+    var thrPct = maxLen / scaleMax * 100;
+    var ticks = [0, 0.25, 0.5, 0.75, 1].map(function(f){
+      return '<span class="axis-tick" style="left:' + (f * 100) + '%">' +
+        Math.round(f * scaleMax) + '</span>';
+    }).join("");
+    bars += '<div class="bar-axis"><div></div><div class="axis-line">' + ticks +
+      '<span class="axis-thr" style="left:' + thrPct.toFixed(2) + '%"></span></div><div></div></div>';
+    $("bars").innerHTML = bars;
+
+    // ---------- 统计 ----------
+    var ratio = shortest ? (longest / shortest) : 0;
+    var avg = Math.round(lens.reduce(function(a, b){ return a + b; }, 0) / lens.length);
+    $("stats").innerHTML =
+      '<div class="stat"><div class="k">块数量</div><div class="v">' + chunks.length +
+        '<small>块</small></div><div class="sub">原文共 ' + FULL.length + ' 字</div></div>' +
+      '<div class="stat"><div class="k">块长区间</div><div class="v">' + shortest + '–' + longest +
+        '<small>字</small></div><div class="sub">平均 ' + avg + ' 字</div></div>' +
+      '<div class="stat warn"><div class="k">最长 ÷ 最短</div><div class="v">' + ratio.toFixed(1) +
+        '<small>倍</small></div><div class="sub">1.0 倍才是可控</div></div>' +
+      '<div class="stat ' + (overCount ? "warn" : "") + '"><div class="k">超过 max_len 的块</div><div class="v">' +
+        overCount + '<small>块</small></div><div class="sub">必须二次切分</div></div>';
+
+    // ---------- 区间对比 ----------
+    var axisMax = Math.max(longest, 60);
+    // 定长切分的块长跨度是 0 —— 画成一个点，不是一段条
+    var fixedPos = 48 / axisMax * 100;
+    var spanL = shortest / axisMax * 100;
+    var spanW = (longest - shortest) / axisMax * 100;
+
+    $("compare").innerHTML =
+      '<div class="range-row">' +
+        '<div class="range-name"><b>定长切分</b></div>' +
+        '<div class="range-track"><div class="range-span fixed" style="left:' +
+          fixedPos.toFixed(2) + '%"></div></div>' +
+        '<div class="range-val"><b>48 – 48</b> 字</div>' +
+      '</div>' +
+      '<div class="range-row">' +
+        '<div class="range-name">分隔符切分</div>' +
+        '<div class="range-track"><div class="range-span wide" style="left:' +
+          spanL.toFixed(2) + '%;width:' + Math.max(spanW, 1).toFixed(2) + '%"></div></div>' +
+        '<div class="range-val"><b>' + shortest + ' – ' + longest + '</b> 字</div>' +
+      '</div>';
+
+    $("cmpNote").innerHTML = "横轴是块长（0 – " + axisMax + " 字）。" +
+      "定长切分永远落在同一个点上；分隔符切分的跨度取决于原文长什么样 —— " +
+      "本次跨度 <b>" + (longest - shortest) + " 字</b>，是你无法事先控制的部分。";
+
+    // 重建悬停联动的元素缓存
+    flowEl.classList.remove("focus");
+    barsEl.classList.remove("focus");
+    segEls = Array.prototype.slice.call(flowEl.querySelectorAll(".seg[data-idx]"));
+    rowEls = Array.prototype.slice.call(barsEl.querySelectorAll(".bar-row[data-idx]"));
+  }
+
+  // ---------- 悬停联动：色带 ↔ 块长条形图 ----------
+  function clearHL(){
+    flowEl.classList.remove("focus");
+    barsEl.classList.remove("focus");
+    segEls.forEach(function(x){ x.classList.remove("hl"); });
+    rowEls.forEach(function(x){ x.classList.remove("hl"); });
+    Array.prototype.forEach.call(flowEl.querySelectorAll(".ctag.hl"), function(x){
+      x.classList.remove("hl");
+    });
+  }
+
+  function lightPair(idx){
+    if (segEls[+idx]) segEls[+idx].classList.add("hl");
+    if (rowEls[+idx]) rowEls[+idx].classList.add("hl");
+    var t = flowEl.querySelector('.ctag[data-idx="' + idx + '"]');
+    if (t) t.classList.add("hl");
+  }
+
+  flowEl.addEventListener("mouseover", function(e){
+    var t = e.target.closest ? e.target.closest(".seg") : null;
+    if (!t) return;
+    clearHL();
+    flowEl.classList.add("focus"); barsEl.classList.add("focus");
+    lightPair(t.getAttribute("data-idx"));
+  });
+  flowEl.addEventListener("mouseleave", clearHL);
+
+  barsEl.addEventListener("mouseover", function(e){
+    var t = e.target.closest ? e.target.closest(".bar-row") : null;
+    if (!t || !t.hasAttribute("data-idx")) return;
+    clearHL();
+    flowEl.classList.add("focus"); barsEl.classList.add("focus");
+    lightPair(t.getAttribute("data-idx"));
+  });
+  barsEl.addEventListener("mouseleave", clearHL);
+
+  $("picker").addEventListener("click", function(e){
+    var btn = e.target.closest(".pbtn");
+    if (!btn) return;
+    [].forEach.call(this.querySelectorAll(".pbtn"), function(b){ b.classList.remove("is-on"); });
+    btn.classList.add("is-on");
+    state.mode = btn.getAttribute("data-mode");
+    render();
+  });
+  $("maxlen").addEventListener("input", render);
+  render();
+})();
+</script>
+</body>
+</html>
