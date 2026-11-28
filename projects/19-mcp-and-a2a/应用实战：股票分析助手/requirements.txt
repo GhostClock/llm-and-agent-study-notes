@@ -1,0 +1,38 @@
+﻿# ============================================================
+# 应用实战：股票分析助手 — 运行依赖
+# ============================================================
+# 环境（已装好，无需重复安装）：
+#   D:\llmsvirtulenv\a2a_customer
+#
+# 重建环境：
+#   D:\python11\python.exe -m virtualenv D:\llmsvirtulenv\a2a_customer
+#   D:\llmsvirtulenv\a2a_customer\Scripts\python.exe -m pip install -r requirements.txt
+#
+# 运行（必须先有 .env 里的 DASHSCOPE_API_KEY）：
+#   D:\llmsvirtulenv\a2a_customer\Scripts\python.exe agent_langchain.py
+#
+# 注：本文件原为 UTF-16 编码，普通编辑器/grep 看着是乱码或空文件，已转为 UTF-8。
+# ============================================================
+
+# ── MCP 官方 SDK（server.py 提供工具，agent_langchain.py 作为客户端调用）──
+# 【必须有上界】server.py 用的是 mcp 1.x 的 mcp.server.fastmcp.FastMCP。
+# mcp 2.x 已把它改名为 mcp.server.mcpserver.MCPServer，
+# 装上 2.x 后 server.py 会直接 ModuleNotFoundError。故锁定 1.x。
+mcp<2
+
+# ── LangChain 智能体框架 ──
+langchain
+langchain-openai
+
+# ── 读取 .env ──
+python-dotenv
+
+# ── 真实行情取数（当前代码暂未 import，按原清单保留）──
+# 说明：server.py 目前用的是 FAKE_DATA 模拟数据，没有联网取数，
+#       所以这两个包当前没被 import。但它们是原需求清单里就有的，
+#       且已装进共享环境，将来换成真实行情时可直接用：
+#           import yfinance as yf
+#           df = yf.Ticker("NVDA").history(period="5d")
+#       届时还要处理网络超时与限流，别直接裸调。
+yfinance
+pandas
