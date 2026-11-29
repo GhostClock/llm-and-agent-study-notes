@@ -1,0 +1,32 @@
+# ============================================================
+# 任务配置 —— LangChain 1.x / LangGraph Supervisor 版
+#
+# 三个字段在新框架下的去向(这是从 CrewAI 迁移的关键理解点):
+#   description      -> 拼进对应 Agent 的 system_prompt,作为该专员的「任务规范」
+#   expected_output  -> 同上,作为「交付标准」
+#   context(已删除)  -> Supervisor 拓扑下,LangGraph 维护一份共享的 messages,
+#                       上游专员的产出会自动出现在下游专员的消息历史里,
+#                       因此不再需要显式声明"我依赖哪个任务"。
+#
+# 本文件里条目的**先后顺序** = 主管派活的工作流顺序,main.py 直接读取。
+# ============================================================
+
+analyze_requirements:
+  agent: requirement_analyst
+  description: 分析用户给出的岗位需求,输出结构化的岗位能力清单
+  expected_output: 结构化需求分析报告(职责 / 硬技能 / 软技能 / 经验门槛 分节列出)
+
+write_jd:
+  agent: jd_writer
+  description: 基于上游产出的需求分析报告,撰写一份完整、有吸引力的招聘 JD
+  expected_output: Markdown 格式的招聘文案
+
+optimize_seo:
+  agent: seo_optimizer
+  description: 在上游 JD 草稿的基础上做关键词优化,提升搜索曝光率
+  expected_output: SEO 优化后的完整招聘文案,并附关键词说明
+
+adapt_platform:
+  agent: platform_adapter
+  description: 将优化后的 JD 分别适配到 LinkedIn、Boss直聘、拉勾三个平台
+  expected_output: 三个平台各自独立的版本,分段区分,每段标明平台名

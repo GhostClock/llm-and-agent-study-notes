@@ -1,0 +1,12 @@
+# LangChain 1.x 多智能体依赖
+# 安装(虚拟环境位于 D:\llmsvirtualenv):
+#   D:\llmsvirtualenv\Scripts\python.exe -m pip install -r requirements.txt
+
+langchain>=1.0
+langchain-openai>=1.0
+python-dotenv
+pyyaml
+agentscope>=2.0
+# 说明:
+#   langgraph 是 langchain 的必需依赖,会自动装上,无需显式声明。
+
