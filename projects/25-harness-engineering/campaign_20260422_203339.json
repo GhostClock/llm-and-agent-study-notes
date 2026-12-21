@@ -1,0 +1,17 @@
+{
+  "product": "WatchX Pro",
+  "campaigns": {
+    "us": {
+      "amazon": "Introducing the WatchX Pro, a powerful smartwatch designed for those who want to stay connected and healthy. With a 5-day battery life in normal use and 10 days in power-saving mode, this device is well-suited for your active lifestyle. Its 1.4-inch AMOLED always-on display, over 100 sports modes, and comprehensive health monitoring (heart rate, blood oxygen, sleep, stress) make it an ideal fitness tracker. Plus, with 5ATM water resistance and fast magnetic charging, you can enjoy uninterrupted performance. Compatible with both iOS and Android.",
+      "google": "Discover the WatchX Pro, a versatile health monitor that keeps up with your busy life. Equipped with a long-lasting battery, stunning always-on AMOLED screen, and advanced health tracking features, it's more than just a watch. Whether you're swimming or running, its 5ATM waterproof rating ensures durability. The WatchX Pro supports over 100 sport modes and is compatible with both major mobile operating systems, making it a must-have for fitness enthusiasts."
+    },
+    "japan": {
+      "amazon": "WatchX Proは、長時間のバッテリー寿命と健康管理機能を備えたスマートウォッチです。通常使用で5日間、省電力モードでは10日間持続します。1.4インチのAMOLED常時表示ディスプレイ、心拍数、血中酸素濃度、睡眠、ストレスの健康監視、100種類以上のスポーツモード、5ATM防水、磁気急速充電が特徴です。iOSとAndroidとの互換性もあります。",
+      "google": "WatchX Proは、アクティブなライフスタイルに最適なスマートウォッチです。長時間のバッテリー寿命、美しい常時表示AMOLEDディスプレイ、高度な健康トラッキング機能を備えています。5ATM防水により、水泳やランニングでも安心して使用できます。また、100種類以上のスポーツモードに対応し、iOSとAndroidの両方と互換性があります。"
+    },
+    "germany": {
+      "amazon": "Die WatchX Pro ist eine leistungsstarke Smartwatch, die für einen gesunden und vernetzten Lebensstil entwickelt wurde. Mit einer Batterielaufzeit von 5 Tagen im Normalbetrieb und 10 Tagen im Energiesparmodus eignet sie sich hervorragend für aktive Menschen. Ihr 1,4-Zoll-AMOLED-Display, das immer aktiv ist, über 100 Sportarten, umfassende Gesundheitsüberwachung (Herzfrequenz, Sauerstoffgehalt, Schlaf, Stress) und 5ATM Wasserdichtigkeit machen sie zu einem unverzichtbaren Begleiter. Sie unterstützt sowohl iOS als auch Android.",
+      "google": "Entdecken Sie die WatchX Pro, ein vielseitiges Gesundheitsmonitoring-Gerät, das Ihrem hektischen Alltag gerecht wird. Ausgestattet mit langer Batterielaufzeit, einem atemberaubenden stets aktiven AMOLED-Display und fortschrittlichen Gesundheitserfassungsfunktionen, ist es mehr als nur eine Uhr. Egal ob Sie schwimmen oder laufen, ihre 5ATM-Wasserbeständigkeit sorgt für Haltbarkeit. Die WatchX Pro unterstützt über 100 Sportarten und ist sowohl mit iOS als auch Android kompatibel."
+    }
+  }
+}
