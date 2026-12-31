@@ -1,0 +1,8 @@
+# Lesson 33 (L4-P04): LoRA & Prompt Tuning (PEFT)
+torch>=2.1.0
+transformers>=4.44.0
+datasets>=2.18.0
+accelerate>=0.26.0
+peft>=0.12.0
+tensorboard>=2.16.0
+matplotlib>=3.8.0

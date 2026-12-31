@@ -1,0 +1,11 @@
+# Lesson 29 (L4-P01): Pretrained Models & Local Deployment
+torch>=2.1.0
+transformers>=4.37.0
+accelerate>=0.26.0
+gradio>=4.0.0
+requests>=2.31.0
+huggingface-hub>=0.23.0
+modelscope>=1.15.0
+
+# Optional (Linux + NVIDIA CUDA GPU only, for vLLM API Server):
+# vllm>=0.5.0

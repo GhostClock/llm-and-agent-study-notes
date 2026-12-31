@@ -1,0 +1,12 @@
+# Lesson 30 (L4-P02): LLM Fine-Tuning Technical Preparation
+torch>=2.1.0
+transformers>=4.37.0
+datasets>=2.18.0
+accelerate>=0.26.0
+peft>=0.10.0
+bitsandbytes>=0.43.0
+wandb>=0.16.0
+pandas>=2.0.0
+numpy>=1.24.0
+matplotlib>=3.8.0
+seaborn>=0.13.0

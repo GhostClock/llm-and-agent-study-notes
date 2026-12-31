@@ -1,0 +1,7 @@
+# Lesson 32 (L4-P03): Instruction Data Construction & Full-Parameter SFT
+torch>=2.1.0
+transformers>=4.44.0
+datasets>=2.18.0
+accelerate>=0.26.0
+tensorboard>=2.16.0
+matplotlib>=3.8.0
